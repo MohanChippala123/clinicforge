@@ -75,6 +75,7 @@ class Brief(PublicCase):
  actions: list[ActionOption]
  diagnoses: list[Option]
  plans: list[Option]
+ medicationChoices: list[Option]
 class EncounterState(BaseModel):
  id: str
  caseId: str

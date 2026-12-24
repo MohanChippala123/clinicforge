@@ -141,7 +141,7 @@ def cases():return [card()]
 @app.get('/cases/{case_id}/brief',response_model=Brief)
 def brief(case_id:str):
  if case_id!=CASE['id']:raise HTTPException(404,'Case not found.')
- return {**card(),'opening':CASE['opening'],'actions':[{k:a[k] for k in ('id','kind','label')}|{'available':a['result'] is not None} for a in CASE['actions']],'diagnoses':CASE['diagnoses'],'plans':CASE['plans']}
+ return {**card(),'opening':CASE['opening'],'actions':[{k:a[k] for k in ('id','kind','label')}|{'available':a['result'] is not None} for a in CASE['actions']],'diagnoses':CASE['diagnoses'],'plans':CASE['plans'],'medicationChoices':CASE['medicationChoices']}
 @app.get('/encounters',response_model=list[EncounterState])
 def history(request:Request):
  with connect() as db:
@@ -207,10 +207,20 @@ def submit(eid:str,body:Submit,request:Request):
   if replay(db,e,'submit:'+body.idempotencyKey) or e['status']=='completed':return e
   active(e)
   if body.expectedRevision!=e['revision']:raise HTTPException(409,'Encounter changed. Refresh and retry.')
-  if body.diagnosisId not in {d['id'] for d in CASE['diagnoses']} or not set(body.planIds)<={p['id'] for p in CASE['plans']} or len(set(body.planIds))!=len(body.planIds) or not body.rationale.strip():raise HTTPException(422,'Select an authored diagnosis, unique plan actions, and rationale.')
+  plan_ids={option['id'] for option in CASE['plans']}
+  medication_ids={option['id'] for option in CASE['medicationChoices']}
+  selected=set(body.planIds)
+  if body.diagnosisId not in {d['id'] for d in CASE['diagnoses']} or not selected <= (plan_ids | medication_ids) or not selected & plan_ids or len(selected)!=len(body.planIds) or not body.rationale.strip():
+   raise HTTPException(422,'Select an authored diagnosis, unique plan actions, and rationale.')
+  if len(selected & medication_ids)>1:
+   raise HTTPException(422,'Select at most one simulated medication option.')
   e['status']='submitted';e['submittedAt']=now()
   event(e,'diagnosis_submitted','learner',{'itemId':body.diagnosisId,'text':body.rationale})
-  event(e,'plan_submitted','learner',{'planIds':body.planIds,'text':'; '.join(p['label'] for p in CASE['plans'] if p['id'] in body.planIds)})
+  plan_summary=[p['label'] for p in CASE['plans'] if p['id'] in selected]
+  for option in CASE['medicationChoices']:
+   if option['id'] in selected:
+    plan_summary.append('Draft simulation medication choice: '+option['label'])
+  event(e,'plan_submitted','learner',{'planIds':body.planIds,'text':'; '.join(plan_summary)})
   event(e,'encounter_submitted','learner',{})
   e['status']='grading'
   e['evaluation']=FixtureEvaluator().evaluate(e).model_dump()

@@ -744,6 +744,13 @@
             },
             "type": "array",
             "title": "Plans"
+          },
+          "medicationChoices": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "type": "array",
+            "title": "Medicationchoices"
           }
         },
         "type": "object",
@@ -759,7 +766,8 @@
           "opening",
           "actions",
           "diagnoses",
-          "plans"
+          "plans",
+          "medicationChoices"
         ],
         "title": "Brief"
       },

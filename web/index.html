@@ -1,1 +1,74 @@
-<!doctype html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>PreClinic · Practice with evidence</title></head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#152932">
+  <title>PreClinic · Practice with evidence</title>
+  <style>
+    #app-startup {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: radial-gradient(ellipse at 50% 42%, #22434a, #152932 65%);
+      color: #f3f6ef;
+      font: 16px/1.5 system-ui, sans-serif;
+    }
+    #app-startup[data-leaving] {
+      pointer-events: none;
+      animation: startup-exit 180ms ease-out both;
+    }
+    @keyframes startup-exit { to { opacity: 0; } }
+    .startup-content { width: min(100%, 300px); }
+    .startup-brand { display: flex; align-items: center; gap: 12px; margin: 0 0 22px; font-weight: 650; font-size: 24px; }
+    .startup-mark { flex: none; color: #9bc9bb; }
+    .startup-message { margin: 0 0 10px; color: #d6e3df; font-size: 15px; }
+    .startup-track { height: 3px; overflow: hidden; border-radius: 3px; background: #3c565d; }
+    .startup-track::after {
+      content: "";
+      display: block;
+      width: 35%;
+      height: 100%;
+      background: #a0d5c5;
+      animation: startup-sweep 1.25s ease-in-out infinite;
+    }
+    @keyframes startup-sweep { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+    @media (prefers-reduced-motion: reduce) { .startup-track::after { animation: none; width: 100%; } }
+    .startup-retry { color: #a0d5c5; text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div id="app-startup" role="status">
+    <div class="startup-content">
+      <div class="startup-brand">
+        <svg class="startup-mark" aria-hidden="true" width="27" height="29" viewBox="0 0 28 30" fill="none" stroke="currentColor" stroke-linejoin="round">
+          <path d="m14 1 12 7-12 7L2 8Z M6 12l-4 3 12 7 12-7-4-3 M6 19l-4 3 12 7 12-7-4-3"/>
+        </svg>
+        PreClinic
+      </div>
+      <p class="startup-message">Opening your training workspace…</p>
+      <div class="startup-track" aria-hidden="true"></div>
+    </div>
+  </div>
+  <noscript><style>#app-startup { display: none; }</style><p>Enable JavaScript to open PreClinic.</p></noscript>
+  <div id="root"></div>
+  <script>
+    addEventListener('error', event => {
+      if (!(event.target instanceof HTMLScriptElement) || event.target.type !== 'module') return;
+      const startup = document.getElementById('app-startup');
+      if (!startup || !startup.querySelector('.startup-track')) return;
+      startup.querySelector('.startup-message').textContent = 'PreClinic couldn’t load.';
+      startup.querySelector('.startup-track').remove();
+      const retry = document.createElement('a');
+      retry.className = 'startup-retry';
+      retry.href = location.href;
+      retry.textContent = 'Reload PreClinic';
+      startup.querySelector('.startup-content').append(retry);
+    }, true);
+  </script>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

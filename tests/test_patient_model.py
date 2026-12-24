@@ -51,3 +51,27 @@ def test_conversational_paraphrases_and_scope():
     for question, expected in questions.items():
         _, facts, _ = patient_reply(question)
         assert facts == expected, question
+
+
+def test_authored_follow_ups_use_the_last_disclosed_topic(monkeypatch):
+    from api.patient_model import FACTS
+
+    monkeypatch.setenv('GROQ_API_KEY', 'unused-for-authored-follow-ups')
+    duration = 'How long has that been happening?'
+
+    def with_reply(reply):
+        return [{'role': 'assistant', 'content': reply}]
+
+    assert patient_reply(duration, with_reply(FACTS['timeline'])) == (
+        'About two months now.', ['timeline'], 'case_rules',
+    )
+    duration_reply, facts, source = patient_reply(duration, with_reply(FACTS['bleeding']))
+    assert (duration_reply, facts, source) == (
+        'I’ve noticed it over the last few months.', ['bleeding'], 'case_rules',
+    )
+    assert patient_reply('How often does that happen?', with_reply(duration_reply)) == (
+        'It happens once in a while.', ['bleeding'], 'case_rules',
+    )
+    assert patient_reply('What color exactly and how many times has that happened?', with_reply(duration_reply)) == (
+        'I can’t be more specific about that.', [], 'case_rules',
+    )

@@ -1,7 +1,11 @@
 # Asset provenance
 
+- The rigged seated patient adapts Grab3D's [Man in T-Shirt and Jeans](https://grab3d.com/models/characters/man-in-t-shirt/) under CC0. Grab3D identifies the base mesh and textures as AI-assisted. The seated pose and idle motion were authored for PreClinic in Blender. The browser mesh is decimated, retaining the original UVs and skinning.
+
+- Architectural millwork uses the diffuse and OpenGL normal maps from [Oak Veneer 01 by Jenelle van Heerden](https://polyhaven.com/a/oak_veneer_01), distributed by Poly Haven under CC0.
+
 - Application code, UI copy, CSS, fictional patient, authored fixture, rubric, and demo script were created for this project. No Medkit content was reused.
-- The case briefing and patient card use one original AI-generated image of a fictional patient.
+- The case briefing and patient card use a Blender portrait rendered from the same seated patient mesh.
 - The original clinic, furniture, and seated patient are original procedural geometry. These assets serve as a fallback during loading or if the detailed Blender asset is unavailable. System fonts are used.
 - Three.js: MIT, https://github.com/mrdoob/three.js/blob/dev/LICENSE
 - React and React DOM: MIT, https://github.com/facebook/react/blob/main/LICENSE
@@ -40,3 +44,8 @@ The revised clinic also uses these CC0 models, fitted and textured in Blender.
 
 - Poly Haven's [Metal Office Desk](https://polyhaven.com/a/metal_office_desk), [Wheelchair 01](https://polyhaven.com/a/wheelchair_01), [Metal Stool 02](https://polyhaven.com/a/metal_stool_02), [Tool Cart](https://polyhaven.com/a/tool_cart), [Industrial Microscope](https://polyhaven.com/a/industrial_microscope), and [Wall Clock](https://polyhaven.com/a/wall_clock).
 - Mint's [Hospital Exam Table](https://mint.gg/free-3d-models/hospital-exam-table), [Medical Examination Lamp](https://mint.gg/free-3d-models/medical-examination-lamp), and [Desktop Computer Monitor](https://mint.gg/free-3d-models/desktop-computer-monitor).
+
+- [Modern Coffee Table 01, Poly Haven](https://polyhaven.com/a/modern_coffee_table_01), CC0. Earlier consultation side table, retained in the source asset library.
+- [Palermo Park, Poly Haven](https://polyhaven.com/a/palermo_park), CC0. Cropped and desaturated panorama used beyond the modeled consultation courtyard. The corridor directory, window frame, and fittings are original ClinicForge work.
+
+- [Source Sans 3](https://github.com/adobe-fonts/source-sans) and [Newsreader](https://github.com/productiontype/Newsreader) are bundled as Latin WOFF2 variable fonts from [Fontsource](https://fontsource.org/). Their SIL Open Font License notices are in `web/src/assets/fonts/`.

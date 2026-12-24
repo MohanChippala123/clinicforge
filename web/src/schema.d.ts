@@ -352,6 +352,8 @@ export interface components {
             diagnoses: components["schemas"]["Option"][];
             /** Plans */
             plans: components["schemas"]["Option"][];
+            /** Medicationchoices */
+            medicationChoices: components["schemas"]["Option"][];
         };
         /** Chat */
         Chat: {

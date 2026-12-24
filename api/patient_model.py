@@ -17,6 +17,10 @@ GROQ_MODEL = "openai/gpt-oss-120b"
 GROQ_URL = "https://api.groq.com/openai"
 
 FACTS = {fact['id']: fact['text'] for fact in CASE['facts']}
+FOLLOW_UPS = {
+    topic: tuple((re.compile(pattern), answer) for pattern, answer in replies)
+    for topic, replies in CASE['interviewFollowUps'].items()
+}
 
 # Match specific questions before broader topics. A match returns the exact
 # authored fact and its identifier, so the event log remains auditable.
@@ -159,7 +163,19 @@ def patient_reply(question: str, history: list[dict] | None = None) -> tuple[str
     previous_topics: tuple[str, ...] = ()
     if history and history[-1].get('role') == 'assistant':
         last_reply = history[-1]['content']
-        previous_topics = tuple(key for key, fact in FACTS.items() if fact in last_reply)
+        previous_topics = tuple(
+            key for key, fact in FACTS.items()
+            if fact in last_reply or any(
+                answer and answer in last_reply for _, answer in FOLLOW_UPS.get(key, ())
+            )
+        )
+    if len(previous_topics) == 1:
+        topic = previous_topics[0]
+        for pattern, answer in FOLLOW_UPS.get(topic, ()):
+            if pattern.fullmatch(text.strip().rstrip('?.! ')):
+                if answer is None:
+                    return "I can’t be more specific about that.", [], 'case_rules'
+                return answer, [topic], 'case_rules'
     if previous_topics and re.fullmatch(r"(?:can you )?(?:say|tell me) more(?: about that)?[?. !]*", text):
         return "That's all I can add about that right now.", [], 'case_rules'
     groq_key = os.getenv('GROQ_API_KEY')

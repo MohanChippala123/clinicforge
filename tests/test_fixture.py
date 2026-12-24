@@ -364,3 +364,34 @@ def test_groq_error_leaves_encounter_unmodified(client, monkeypatch, provider_st
     assert response.status_code == 503
     assert expected in response.json()['message']
     assert client.get(f"/encounters/{encounter['id']}").json() == encounter
+
+
+def test_simulated_medication_choice_is_persisted_without_grading(client):
+    brief = client.get(f"/cases/{CASE['id']}/brief").json()
+    options = {option['id']: option['label'] for option in brief['medicationChoices']}
+    assert options['medication-oral-iron'] == 'Oral iron'
+    encounter = create(client)
+    body = submission(encounter)
+    response = client.post(f"/encounters/{encounter['id']}/submit", json={
+        **body, 'planIds': [*body['planIds'], 'medication-oral-iron'],
+    })
+    assert response.status_code == 200
+    completed = response.json()
+    submitted = next(e for e in completed['events'] if e['type'] == 'plan_submitted')
+    assert submitted['payload']['planIds'] == ['cause', 'followup', 'medication-oral-iron']
+    assert 'Draft simulation medication choice: Oral iron' in submitted['payload']['text']
+    comparison = finish(client, create(client))
+    assert completed['evaluation']['score'] == comparison['evaluation']['score']
+    assert completed['evaluation']['coverage'] == comparison['evaluation']['coverage']
+    assert client.get(f"/encounters/{encounter['id']}").json() == completed
+
+
+def test_simulated_medication_choices_are_mutually_exclusive(client):
+    encounter = create(client)
+    body = submission(encounter)
+    response = client.post(f"/encounters/{encounter['id']}/submit", json={
+        **body, 'planIds': [*body['planIds'], 'medication-oral-iron', 'medication-defer'],
+    })
+    assert response.status_code == 422
+    assert response.json()['message'] == 'Select at most one simulated medication option.'
+    assert client.get(f"/encounters/{encounter['id']}").json() == encounter

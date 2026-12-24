@@ -24,6 +24,30 @@ CASE = {
  'diagnoses':[{'id':'iron-deficiency','label':'Iron deficiency anemia'},{'id':'hypothyroidism','label':'Hypothyroidism'},{'id':'sleep-related','label':'Sleep-related fatigue'},{'id':'uncertain','label':'Uncertain — needs further assessment'}],
  'expected':'iron-deficiency',
  'plans':[{'id':'cause','label':'Arrange assessment of the bleeding history and underlying cause'},{'id':'followup','label':'Arrange timely follow-up and discuss return precautions'},{'id':'discussion','label':'Discuss findings and treatment options with a supervising clinician'},{'id':'dismiss','label':'Discharge with no further follow-up'}],
+ # Medication classes are unscored proposals within this fictional case.
+ 'medicationChoices':[
+  {'id':'medication-oral-iron','label':'Oral iron'},
+  {'id':'medication-thyroid-hormone','label':'Thyroid hormone replacement'},
+  {'id':'medication-defer','label':'Defer the medication decision pending further assessment'}
+ ],
+ 'interviewFollowUps':{
+  'timeline':[
+   (r'how long (?:has (?:it|that|this) been (?:going on|happening)|have you felt (?:like this|this way))', 'About two months now.'),
+   (r'(?:has (?:it|that|this) been getting worse|is (?:it|that|this) getting worse|has (?:it|that|this) changed over time)', 'It’s gradually become more noticeable.')
+  ],
+  'bleeding':[
+   (r'how long has (?:it|that|this|the bleeding) been (?:going on|happening)', 'I’ve noticed it over the last few months.'),
+   (r'how often (?:does (?:it|that|this) happen|has (?:it|that|this) happened)', 'It happens once in a while.'),
+   (r'(?:what colo[u]?r (?:exactly )?was (?:it|the blood)|how (?:much blood was there|many times has (?:it|that|this) happened)|what colo[u]?r exactly and how many times has that happened)', None)
+  ],
+  'impact':[
+   (r'(?:can|are) you still (?:able to )?work', 'Yes, I can still work. I just need more breaks.'),
+   (r'what happens when you (?:take the stairs|climb stairs)', 'I get worn out climbing stairs.')
+  ],
+  'medications':[
+   (r'(?:any (?:medicine|medication|drug) allergies|do you have any (?:medicine|medication|drug) allergies)', 'I don’t know of any medicine allergies.')
+  ]
+ },
  'rubric':[
   {'id':'history','label':'Explore the symptom timeline','domain':'History','weight':1,'event':'fact_disclosed','match':'timeline'},
   {'id':'bleeding','label':'Explore potential blood loss','domain':'History','weight':1,'event':'fact_disclosed','match':'bleeding'},
@@ -37,9 +61,11 @@ CASE = {
 }
 def validate_content():
  assert CASE['expected'] in {d['id'] for d in CASE['diagnoses']}
- for field in ['facts','actions','diagnoses','plans','rubric']:
+ for field in ['facts','actions','diagnoses','plans','medicationChoices','rubric']:
   ids=[v['id'] for v in CASE[field]]
   assert len(ids)==len(set(ids)), field
+ assert {p['id'] for p in CASE['plans']}.isdisjoint(m['id'] for m in CASE['medicationChoices'])
+ assert set(CASE['interviewFollowUps']) <= {f['id'] for f in CASE['facts']}
  assert CASE['reviewStatus'] in ('draft','reviewed')
  if CASE['reviewStatus']=='reviewed':
   assert CASE['reviewedBy'] and CASE['reviewedAt'], 'Human review metadata required'

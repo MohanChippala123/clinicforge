@@ -3,7 +3,8 @@ WORKDIR /web
 COPY web/package.json web/pnpm-lock.yaml ./
 RUN npx --yes pnpm@11.25.0 install --frozen-lockfile
 COPY web/ ./
-RUN npx --yes pnpm@11.25.0 build
+RUN npx --yes pnpm@11.25.0 build \
+    && for asset in dist/assets/preclinic-authored-*.glb; do gzip -n -6 -c "$asset" > "$asset.gz" || exit 1; done
 
 FROM python:3.12-slim-trixie AS inference
 RUN apt-get update && apt-get install -y --no-install-recommends curl unzip ca-certificates && rm -rf /var/lib/apt/lists/*
