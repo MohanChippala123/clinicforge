@@ -345,3 +345,36 @@
  .studio .walk-clinic :is(.walk-move,.walk-look) {gap:2px}
  .studio .walk-clinic .simulation-checklist li {font-size:10px}
 }
+
+.studio .visit-coach {flex:none;background:#edf6ef;color:#183d34;border-bottom:1px solid #cbded4;padding:10px 16px;font-size:15px;line-height:1.45;text-align:left}
+.studio .visit-coach strong {display:inline-block;margin-right:7px;color:#0b5947}
+.studio .visit-coach summary,.studio .action-help summary {color:#125c4b;cursor:pointer;font-size:14px;font-weight:600;padding:6px 0;width:fit-content}
+.studio .visit-coach ol {padding-left:22px;margin:3px 0 10px;max-width:74ch}
+.studio .visit-coach li+li {margin-top:8px}
+.studio .action-help {margin:4px 0 8px}
+.studio .order-card .action-help p {font-size:15px;line-height:1.5;color:#28443c;padding:8px 12px;border-left:2px solid #79ac94;margin:0}
+.studio .walk-prompt .route-arrow {display:grid;place-items:center;width:29px;height:29px;flex:none;border-radius:50%;background:#b5f4d6;color:#0d392e;font:700 21px/1 system-ui}
+.studio .floor-tutorial {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:12px;margin:8px 0 16px}
+.studio .floor-tutorial p {font-size:15px;line-height:1.45;margin:0}
+.studio .floor-tutorial strong {color:#b5f4d6}
+.studio .clinical-terminal>.visit-coach {max-height:38%;overflow:auto;overscroll-behavior:contain}
+.studio .clinical-terminal>.visit-coach:has(details[open]) {max-height:60%}
+.studio .clinical-terminal>.visit-coach+.simulation-tool-content .tool-interview {min-height:340px}
+.studio .visit-coach details:not([open]) summary {padding-bottom:0}
+.studio .visit-coach details[open] summary {position:sticky;top:-10px;background:#edf6ef}
+.studio .visit-coach [role=status] {text-wrap:pretty}
+@media(max-width:600px){.studio .visit-coach{padding:8px 12px;font-size:14px}.studio .visit-coach summary{padding:8px 0}}
+/* Give the walkthrough and the station their own scrolling regions. */
+@media(min-width:761px) {
+ .studio .simulation-stage.has-tool .terminal-view:has(.visit-coach) {
+   position:fixed;inset:0;z-index:1000;padding:clamp(12px,4dvh,44px) 4vw;
+   grid-template:minmax(0,1fr)/minmax(0,1fr);background:#081c19ad
+ }
+ .studio .clinical-terminal:has(.visit-coach) {max-height:850px}
+ .studio .clinical-terminal:has(.visit-coach) .tool-interview {margin:0}
+}
+.studio .clinical-terminal:has(.visit-coach) .tool-interview>.timeline-panel {
+  box-sizing:border-box;min-height:0;max-height:100%;width:100%;max-width:680px;
+  margin:0 auto;padding:0;border:0
+}
+.studio .clinical-terminal:has(.visit-coach) .tool-interview {padding:0}

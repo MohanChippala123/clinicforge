@@ -63,6 +63,8 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     try { localStorage.setItem(storageKey,JSON.stringify(next)); setSaved(true); }
     catch { setSaved(false); }
   };
+  const routeArrow=useRef<HTMLSpanElement>(null);
+  const routeGoal=useRef<RoomId | undefined>(undefined);
   const playerMarker=useRef<HTMLSpanElement>(null);
   const [fullScreen, setFullScreen]=useState(false);
   const [expanded, setExpanded]=useState(false);
@@ -1184,6 +1186,23 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
         ? stations.find(item => Math.sign(item.x) === Math.sign(p.x) && Math.sign(item.z) === Math.sign(p.z))?.id ?? 'corridor'
         : 'corridor';
       if(region !== currentLocation){ currentLocation=region;setLocation(region); }
+      // Route through the corridor and the correct doorway before aiming at a station.
+      const arrow=routeArrow.current;
+      if(arrow && routeGoal.current){
+        const goal=stations.find(s=>s.id===routeGoal.current)!;
+        const doorZ=Math.sign(goal.z)*3.05;
+        let x:number=goal.x, z:number=goal.z;
+        if(region!=='corridor' && region!==goal.id){
+          x=0; z=Math.sign(p.z)*3.05;
+          if(Math.abs(p.z-z)>.75) x=Math.sign(p.x)*3;
+        } else if(region==='corridor'){
+          if(Math.abs(p.z-doorZ)>.75){x=0;z=doorZ;}
+          else {x=Math.sign(goal.x)*3; z=doorZ;}
+        }
+        const angle=Math.atan2(x-p.x,p.z-z)+yaw;
+        const direction='rotate('+angle.toFixed(3)+'rad)';
+        if(arrow.style.transform!==direction)arrow.style.transform=direction;
+      }
       const station=stations.find(s=>s.id===region && Math.hypot(s.x-p.x,s.z-p.z)<operatingRange-.13);
       const byPatient=region==='consult' && Math.hypot(p.x+5.99,p.z-2.50)<operatingRange;
       const next=clinicRooms.find(r=>r.id===(byPatient?'consult':station?.id));
@@ -1285,6 +1304,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
   });
 
   const destination = !guided ? undefined : !progress.interview ? 'consult' : !progress.exam ? 'exam' : !progress.tests ? 'lab' : !progress.plan ? 'plan' : undefined;
+  useEffect(()=>{routeGoal.current=destination;},[destination]);
   const roomHint = destination && {
     consult:'Meet '+patient.split(' ')[0]+' in Consultation',
     exam:'Collect a finding in the Examination Bay',
@@ -1306,9 +1326,15 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
         <li key={id} className={progress[id]?'done':destination===['consult','exam','lab','plan'][i]?'up-next':''}><span aria-hidden="true">{progress[id]?'✓':i+1}</span> {label}<span className="sr-only">{progress[id]?' recorded':' not recorded'}</span></li>)}
     </ul>
     {!toolOpen && <details className="clinic-guide">
-      <summary>Room guide</summary>
-      <p>{failed ? 'Choose a station below to use its clinical tools.'
-        : 'Walk to a station and click or tap its monitor. You can also press E nearby.'}</p>
+      <summary>{guided?'How to play':'Room guide'}</summary>
+      {guided && !failed && <div className="floor-tutorial">
+        <p><strong>1. Find the room.</strong> The gold pointer on the map is you. The mint room is your next stop. Turn until the arrow beside your task points up, then walk forward. If it points down, turn around.</p>
+        <p><strong>2. Move and look.</strong> Hold W to walk, S to back up, and A or D to move sideways. Drag to look around. On a phone, hold the arrows to move and swipe to turn.</p>
+        <p><strong>3. Open a station.</strong> Approach the patient or a computer. Press E or use the button below the scene. Select “Explain this step” for help. “Leave monitor” returns you to the room.</p>
+        <p><strong>4. Build your case.</strong> Each checkmark records progress. You can revisit a room without losing findings. Open Patient chart at a station to compare your notes.</p>
+      </div>}
+      {(!guided || failed) && <p>{failed ? 'Choose a station below to use its clinical tools.'
+        : 'Walk to a station and click or tap its monitor. You can also press E nearby.'}</p>}
       <ol>{clinicRooms.map(room => <li key={room.id}><strong>{room.name}</strong><p>{room.guidance}</p></li>)}</ol>
     </details>}
     <div className={'simulation-stage'+(toolOpen?' has-tool':'')+(failed?' is-fallback':'')}>
@@ -1326,7 +1352,10 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
           </div>
           <span className="walk-minimap-player" ref={playerMarker} aria-hidden="true"/>
         </div>
-        <div className="walk-prompt" aria-live="polite">{!sceneReady ? 'Loading the clinic…' : target ? <><span className="walk-keyboard-hint">{target.id==='consult' ? 'Select '+patient.split(' ')[0]+' or press E to interview' : 'Press E to open '+target.name}</span><span className="walk-touch-hint">{target.id==='consult' ? 'Tap '+patient.split(' ')[0]+' to interview' : 'Use the station button below'}</span></> : guided && location==='corridor' && roomHint ? <><strong>Next</strong>{roomHint}</> : guided && location!=='corridor' ? (location==='consult' ? 'Ask '+patient.split(' ')[0]+' when symptoms started and how they affect daily life.' : clinicRooms.find(room=>room.id===location)?.task) : 'Approach a monitor in any room.'}</div>
+        <div className="walk-prompt" aria-live="polite">{!sceneReady ? 'Loading the clinic…' : guided && destination && (location!==destination || !target) ? <>
+          <span className="route-arrow" ref={routeArrow} aria-hidden="true">↑</span>
+          <span>{location==='corridor'?roomHint:location!==destination?'Return to the corridor · '+roomHint:location==='consult'?'Walk up to the patient or the consultation computer':'Walk toward the computer to use this station'}</span>
+        </> : target ? <><span className="walk-keyboard-hint">{target.id==='consult' ? 'Select '+patient.split(' ')[0]+' or press E to interview' : 'Press E to open '+target.name}</span><span className="walk-touch-hint">{target.id==='consult' ? 'Tap '+patient.split(' ')[0]+' to interview' : 'Use the station button below'}</span></> : guided && progress.plan ? 'Return to Care Planning to review and submit your draft.' : 'Approach a monitor in any room.'}</div>
       </div>
     </>}
     {toolOpen && <div className="terminal-view">

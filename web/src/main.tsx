@@ -1,3 +1,4 @@
+import {VisitGuide,ActionHelp} from './VisitGuide';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { components } from './schema';
@@ -277,14 +278,16 @@ function App() {
     </section>;
   }
   const question=encounter?.events.find(e=>e.type==='patient_question');
+  const distinctWords=new Set(rationale.toLowerCase().match(/[a-z0-9]+/g)).size;
   const progress = {
     interview: topics.size >= (modern?2:1),
     exam: findings.some(event => event.type === 'examination_resulted'),
     tests: findings.some(event => event.type === 'test_resulted'),
-    plan: Boolean(!pendingDecision && diagnosis && rationale.trim() && plans.length),
+    plan: Boolean(!pendingDecision && diagnosis && rationale.trim() && plans.length && (!modern || (historyId && testId && interpretationId && responseId && distinctWords>=8))),
   };
   const missing = [!progress.interview && (modern?'two different history details':'a history detail'), !progress.exam && 'an exam finding', !progress.tests && 'a test result'].filter(Boolean);
   const needsEvidence = (modern || brief?.id !== 'fatigue-01') && missing.length > 0;
+  const nextRoom=!progress.interview?'Consultation':!progress.exam?'Examination':!progress.tests?'Diagnostics':'Care Planning';
   const prompts = [
     ['timeline','When did this start?','Onset'],
     ['impact','How does this affect your daily life?','Daily life'],
@@ -323,7 +326,7 @@ function App() {
               <span>{testOrders.length} of {brief.actions.filter(a=>a.kind==='test' && a.available).length} available tests reviewed</span>
               {guided && <span>Which possibility does this result make less likely? Order another test if you still need evidence.</span>}
             </div>}
-            {decision?.type==='decision_open' && decisionPanel()}{brief.actions.filter(a => a.kind === (tab === 'Tests' ? 'test' : 'examination')).map(action => { const result = encounter.events.find(e => (e.type === action.kind + '_resulted' || e.type === action.kind + '_unavailable') && e.payload.itemId === action.id); return <article className="order-card" key={action.id}><h3>{action.label}</h3>{result ? <><span className={result.payload.status === 'unavailable' ? 'draft-tag' : 'teal-tag motion-result'}>{result.payload.status !== 'unavailable' && <SuccessCheck/>}{String(result.payload.status)}</span><p>{eventText(result)}</p><button className="quiet" onClick={() => jump(result.id)}>Find in timeline</button></> : <><p>{action.available ? 'Available · Authored result' : 'Unavailable · Not authored'}</p><button className="secondary" disabled={busy || complete} onClick={() => void takeAction(action)}>{action.available ? 'Request' : 'Record unavailable'}</button></>}</article>; })}</> : complete ? <><h3>Submission is saved.</h3>{encounter.events.filter(e => e.type === 'diagnosis_submitted' || e.type === 'plan_submitted').map(e => <div className="submitted-plan" key={e.id}><strong>{e.type === 'diagnosis_submitted' ? 'Working diagnosis & rationale' : 'Plan'}</strong>{e.type === 'diagnosis_submitted' && <p>{diagnoses.find(d => d.id === e.payload.itemId)?.label}</p>}<p>{eventText(e)}</p></div>)}<button className="primary" onClick={() => setShowReport(true)}>View debrief</button></> : <form className="assessment-form" onSubmit={e => void submit(e)}>{decisionPanel()}<details className="assessment-evidence motion-evidence"><summary><span className="motion-plus" aria-hidden="true"><i/></span>Evidence to use in your rationale</summary>
+            {(decision?.type==='decision_open' || (guided && pendingDecision)) && decisionPanel()}{brief.actions.filter(a => a.kind === (tab === 'Tests' ? 'test' : 'examination')).map(action => { const result = encounter.events.find(e => (e.type === action.kind + '_resulted' || e.type === action.kind + '_unavailable') && e.payload.itemId === action.id); return <article className="order-card" key={action.id}><h3>{action.label}</h3>{guided && !complete && <ActionHelp id={action.id} available={action.available}/>}{result ? <><span className={result.payload.status === 'unavailable' ? 'draft-tag' : 'teal-tag motion-result'}>{result.payload.status !== 'unavailable' && <SuccessCheck/>}{String(result.payload.status)}</span><p>{eventText(result)}</p><button className="quiet" onClick={() => jump(result.id)}>Find in timeline</button></> : <><p>{action.available ? 'Available · Authored result' : 'Unavailable · Not authored'}</p><button className="secondary" disabled={busy || complete} onClick={() => void takeAction(action)}>{action.available ? 'Request' : 'Record unavailable'}</button></>}</article>; })}</> : complete ? <><h3>Submission is saved.</h3>{encounter.events.filter(e => e.type === 'diagnosis_submitted' || e.type === 'plan_submitted').map(e => <div className="submitted-plan" key={e.id}><strong>{e.type === 'diagnosis_submitted' ? 'Working diagnosis & rationale' : 'Plan'}</strong>{e.type === 'diagnosis_submitted' && <p>{diagnoses.find(d => d.id === e.payload.itemId)?.label}</p>}<p>{eventText(e)}</p></div>)}<button className="primary" onClick={() => setShowReport(true)}>View debrief</button></> : <form className="assessment-form" onSubmit={e => void submit(e)}>{decisionPanel()}<details className="assessment-evidence motion-evidence"><summary><span className="motion-plus" aria-hidden="true"><i/></span>Evidence to use in your rationale</summary>
              <p>{patientReplies.length} patient {patientReplies.length === 1 ? 'response' : 'responses'} recorded.</p>
              {patientReplies.length>0 && <button type="button" className="quiet" onClick={()=>setTool('chart')}>Read interview notes in the chart</button>}
              <Findings events={findings} brief={brief} onSource={jump}/>
@@ -339,6 +342,7 @@ function App() {
             <select required id="interpretation" value={interpretationId} onChange={e=>setInterpretationId(e.target.value)}><option value="">Choose an interpretation</option>{brief.interpretations.map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</select>
           </fieldset>}
           <label htmlFor="rationale">Your rationale</label>
+          {modern && guided && <small role="status">{distinctWords} different words · {distinctWords<8?'Add '+(8-distinctWords)+' more':'Minimum length reached'}</small>}
           {modern && <small>Use at least eight distinct words. Explain the direction of the result and why it supports your diagnosis.</small>}<textarea id="rationale" required maxLength={2000} rows={4} value={rationale} disabled={busy} onChange={e => setRationale(e.target.value)} placeholder="Name the symptom, the measured change and the diagnosis it supports…"/>  {modern && <label className="checkbox-label"><input type="checkbox" checked={reviewWriting} onChange={e=>setReviewWriting(e.target.checked)}/><span>Use Groq to review my explanation. Sends the simulated findings and rationale for grading. Do not include personal information.</span></label>}
           {modern && question && <fieldset className="reasoning-fields" disabled={busy}><legend>Respond to {String(brief.opening.name).split(' ')[0]}</legend>
             <blockquote>“{eventText(question)}”</blockquote>
@@ -363,7 +367,7 @@ function App() {
             </fieldset>}
             </>}
             {needsEvidence && <p role="status">Before submitting, collect {missing.join(', ')}. Your plan will stay here while you visit other rooms.</p>}
-            <p className="form-footnote">Submitting ends this attempt. You can revisit the saved record or start a fresh attempt.</p><button className="primary" disabled={busy || pendingDecision || needsEvidence || (modern && !(historyId && testId && interpretationId && responseId)) || !diagnosis || !rationale.trim() || !plans.length}><StateLabel text={busy ? 'Preparing debrief…' : 'Complete encounter & debrief'} waiting={busy}/></button></form>}</div></aside></div></>;
+            <p className="form-footnote">Submitting ends this attempt. You can revisit the saved record or start a fresh attempt.</p><button className="primary" disabled={busy || pendingDecision || needsEvidence || (guided && modern && distinctWords<8) || (modern && !(historyId && testId && interpretationId && responseId)) || !diagnosis || !rationale.trim() || !plans.length}><StateLabel text={busy ? 'Preparing debrief…' : 'Complete encounter & debrief'} waiting={busy}/></button></form>}</div></aside></div></>;
   }
   return <div data-case={brief?.id} className={`app-shell clinic-redesign studio${view === 'encounter' && !complete ? ' is-live' : ''}`}>
     <a className="skip-to-content" href="#main-content">Skip to main content</a>
@@ -418,7 +422,7 @@ function App() {
                 <legend>Practice mode</legend>
                 <div>{[['practice','Guided'],['independent','Independent'],['challenge','Challenge']].map(([id,label])=>
                   <label key={id}><input type="radio" name="guidance" checked={level===id} onChange={()=>setLevel(id)}/><span>{label}</span></label>)}</div>
-                <p>{guided ? 'Room hints and suggested interview questions.' : level==='challenge' ? 'An extra diagnostic alternative, no prompts and stricter test selection.' : 'Choose your own route and interview without prompts.'}</p>
+                <p>{guided ? 'Step-by-step directions, question starters and plain-language explanations in every room.' : level==='challenge' ? 'An extra diagnostic alternative, no prompts and stricter test selection.' : 'Choose your own route and interview without prompts.'}</p>
               </fieldset>
               <div className="case-launch-actions">
                 <button className="primary" disabled={busy} onClick={() => void start()}><StateLabel text={busy ? 'Starting…' : 'Start simulation'} waiting={busy}/><span className="launch-arrow" aria-hidden="true">→</span></button>
@@ -450,7 +454,7 @@ function App() {
             }
             setShowReport(!showReport);
           }}><span className="motion-direction" key={String(showReport)} aria-hidden="true">{showReport ? '↻' : '←'}</span><StateLabel text={showReport ? 'Open replay' : 'View debrief'}/></button>}<button className="secondary" disabled={busy} onClick={() => void start()}>{complete ? 'Try again' : 'New attempt'}</button></div></div>
-          {complete && report && showReport ? <div className="report-layout motion-reveal"><div className="report-main"><div className="report-notice"><strong>Draft feedback</strong><p>Evidence and writing are checked separately. See the reasoning section for the review method.</p></div>{submittedDiagnosis && <section className="debrief-reasoning">
+          {complete && report && showReport ? <div className="report-layout motion-reveal"><div className="report-main"><div className="report-notice"><strong>Draft feedback</strong><p>{guided?'Start with one missed item. Open its evidence link to see the exact moment in your visit. Use Open replay to review your decisions, then Try again to practice a different approach.':'Evidence and writing are checked separately. See the reasoning section for the review method.'}</p></div>{submittedDiagnosis && <section className="debrief-reasoning">
             <h2>Review your reasoning</h2>{decision?.type==='decision_closed' && <p><strong>Handoff outcome</strong> {eventText(decision)}</p>}
             {modern && <p><strong>Supervisor feedback</strong> {report.criteria.find(c=>c.criterionId==='safety')?.explanation}</p>}
             <p><strong>{diagnoses.find(item => item.id === submittedDiagnosis.payload.itemId)?.label ?? 'Working diagnosis'}</strong></p>
@@ -476,11 +480,14 @@ function App() {
                   chartOpen={tool === 'chart'}
                   toolOpen={tool !== null}
                   guided={guided} progress={progress}>
+                    {guided && tool && <VisitGuide key={tool} tool={tool} name={String(brief.opening.name).split(' ')[0]}
+                      modern={modern} count={topics.size} replies={patientReplies.length} exam={progress.exam} tests={progress.tests}
+                      next={nextRoom} pending={!!pendingDecision} followup={decision?.type==='decision_followup'}
+                      prompt={prompts[0]?.[1]} missing={needsEvidence?missing.filter((m):m is string=>!!m):[]}
+                      diagnosis={diagnosis} history={historyId} test={testId} interpretation={interpretationId}
+                      rationale={rationale} response={responseId} plans={plans.length}/>}
                   <div className="simulation-tool-content" aria-label="Patient station">
                     {error && <p className="simulation-error" role="alert">{error}</p>}
-                    {guided && tool && tool !== 'chart' && <p className="clinic-station-guide">
-                      {clinicRooms.find(room => room.id === (tool === 'interview' ? 'consult' : tool))?.guidance}
-                    </p>}
                     {panels()}
                   </div>
                 </WalkableClinic>
