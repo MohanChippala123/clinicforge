@@ -18,12 +18,13 @@ signal.signal(signal.SIGTERM, stop)
 signal.signal(signal.SIGINT, stop)
 try:
     environment = os.environ.copy()
-    if not environment.get('GROQ_API_KEY') and environment.get('CLINICFORGE_ENABLE_MODEL_ROUTER') == '1':
+    if environment.get('CLINICFORGE_ENABLE_MODEL_ROUTER') == '1':
+        local_env = {k:v for k,v in environment.items() if k in ('PATH','HOME','LD_LIBRARY_PATH','LANG')}
         model = subprocess.Popen([
             '/opt/llama/llama-server', '-m', '/opt/models/patient.gguf', '-c', '2048',
             '-t', '2', '--parallel', '1', '--host', '127.0.0.1', '--port', '8081',
             '--no-webui', '--no-slots', '--log-disable', '--alias', 'clinicforge-patient-router',
-        ])
+        ], env=local_env)
         for _ in range(100):
             if model.poll() is not None:
                 raise RuntimeError('Local patient model stopped before startup.')

@@ -17,3 +17,9 @@ This background reference is not a validation of the fictional numeric results, 
 - FastAPI documentation: https://fastapi.tiangolo.com/
 
 The implementation session checked these official documentation entry points. Provider and LiveKit documentation must be verified when those integrations are implemented.
+
+## Additional synthetic practice cases
+These fictional encounters use original dialogue and invented findings. They remain drafts awaiting clinical review.
+- Jordan Ellis — [NHLBI asthma symptoms](https://www.nhlbi.nih.gov/health/asthma/symptoms) and [diagnosis](https://www.nhlbi.nih.gov/health/asthma/diagnosis).
+- Sam Rivera — [NIDDK diabetes testing and diagnosis](https://www.niddk.nih.gov/health-information/diabetes/overview/tests-diagnosis).
+- Dev Shah — [NIDDK hypothyroidism](https://www.niddk.nih.gov/health-information/endocrine-diseases/hypothyroidism) and [thyroid tests](https://www.niddk.nih.gov/health-information/diagnostic-tests/thyroid).

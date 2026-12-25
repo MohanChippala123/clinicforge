@@ -49,3 +49,5 @@ The revised clinic also uses these CC0 models, fitted and textured in Blender.
 - [Palermo Park, Poly Haven](https://polyhaven.com/a/palermo_park), CC0. Cropped and desaturated panorama used beyond the modeled consultation courtyard. The corridor directory, window frame, and fittings are original ClinicForge work.
 
 - [Source Sans 3](https://github.com/adobe-fonts/source-sans) and [Newsreader](https://github.com/productiontype/Newsreader) are bundled as Latin WOFF2 variable fonts from [Fontsource](https://fontsource.org/). Their SIL Open Font License notices are in `web/src/assets/fonts/`.
+
+Additional fictional patients use Grab3D CC0 assets [Female Athlete](https://grab3d.com/models/characters/female-athlete/), [Woman in Sweater](https://grab3d.com/models/characters/woman-in-sweater/) and [Businessman](https://grab3d.com/models/characters/businessman/). PreClinic uses simplified meshes, a seated pose, idle animation and matching Blender-rendered portraits.

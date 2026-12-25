@@ -65,28 +65,29 @@ const localFixtures = `
   vec3 surface = cameraPosition - vViewPosition * mat3(viewMatrix);
   vec3 receiver = surface + (geometryNormal * mat3(viewMatrix)) * 0.08;
   vec4 exposure = texture(fixtureShadows, (receiver.xzy + vec3(8.,8.,0.)) / vec3(16.,16.,3.25));
-  bool east = surface.x > 0.;
-  bool north = surface.z < 0.;
-  int windowIndex = north ? (east ? 1 : 2) : (east ? 0 : 4);
-  int ceilingIndex = north ? (east ? 7 : 6) : (east ? 5 : 3);
-  int taskIndex = north ? (east ? 13 : 12) : 14;
-  int hallIndex = clamp(int(floor((8. - surface.z) * 0.25)), 0, 3);
-  int neighbor = hallIndex + (surface.z > 6. - float(hallIndex)*4. ? -1 : 1);
   float roomWeight = smoothstep(0.95, 2.05, abs(surface.x));
-  for (int slot = 0; slot < 5; ++slot) {
-    if (slot < 3 && roomWeight == 0.) continue;
-    if (slot == 2 && east && !north) continue;
-    if (slot >= 3 && abs(surface.x) > 2.9) continue;
-    if (slot == 4 && (neighbor < 0 || neighbor > 3)) continue;
-    int sourceIndex = slot == 0 ? windowIndex : slot == 1 ? ceilingIndex :
-      slot == 2 ? taskIndex : 8 + (slot == 3 ? hallIndex : neighbor);
-    getPointLightInfo(pointLights[sourceIndex], geometryPosition, directLight);
-    if (!directLight.visible || dot(geometryNormal, directLight.direction) <= 0.) continue;
-    float lightAccess = exposure[min(slot, 3)];
-    directLight.color *= mix(0.13, 1., lightAccess) * (slot < 3 ? roomWeight : 1.);
-    ${stockDirectCall}
+  ${[
+    [4, 3, 14], [0, 5], [2, 6, 12], [1, 7, 13],
+  ].map((indices, room) => `
+    if (surface.x ${room % 2 ? '>' : '<'} 0. && surface.z ${room < 2 ? '>' : '<'} 0. && roomWeight > 0.) {
+      ${indices.map((index, channel) => shadeFixture(index, channel)).join('\n')}
+    }`).join('\n')}
+  if (abs(surface.x) < 2.9) {
+    ${[8,9,10,11].map(index => shadeFixture(index, 3)).join('\n')}
   }
 `;
+
+// Static uniform indices let older WebGL drivers avoid copying the entire
+// point-light array into registers for each lookup.
+function shadeFixture(index: number, channel: number) {
+  return `
+    getPointLightInfo(pointLights[${index}], geometryPosition, directLight);
+    if (directLight.visible && dot(geometryNormal, directLight.direction) > 0.) {
+      directLight.color *= mix(0.08, 1., exposure[${channel}])${channel < 3 ? ' * roomWeight' : ''};
+      ${stockDirectCall}
+    }`;
+}
+
 const roomLighting = directLightFragment.replace(
   /#pragma unroll_loop_start\s+for \( int i = 0; i < NUM_POINT_LIGHTS; i \+\+ \)[\s\S]*?#pragma unroll_loop_end/,
   localFixtures,
@@ -125,7 +126,7 @@ export function loadRoomProbes(onReady: () => void, shadows = false) {
 // Three's horizontal axes are X and -Z. Keep the bake independent of
 // individual mesh UVs so it stays aligned after static batching.
 const contactLighting = `
-  vec3 clinicPosition = cameraPosition - vViewPosition * mat3(viewMatrix);
+  vec3 clinicPosition = surface;
   float height = clinicPosition.y;
   float floorWeight = 1.0 - smoothstep(0.035, 0.16, height);
   float contact = texture2D(clinicContact, vec2(0.5) + clinicPosition.xz * vec2(0.0625, -0.0625)).r;
@@ -148,7 +149,15 @@ const contactLighting = `
   float sky = max(0., dot(worldNormal, normalize(toWindow)));
   float reach = 1. - smoothstep(0.5, 5.4, length(toWindow));
   float access = exposure.r;
-  reflectedLight.indirectDiffuse += material.diffuseContribution * vec3(.22,.29,.36) * sky * reach * access;
+  // Fade the broad fixture contribution on ceiling surfaces facing down.
+  // Keep the luminous panels themselves emissive.
+  float ceiling = smoothstep(2.70,2.94,height) * max(0.,-worldNormal.y);
+  reflectedLight.directDiffuse *= 1. - .58 * ceiling;
+  reflectedLight.directSpecular *= 1. - .76 * ceiling;
+  // Diffuse sky bounce reaches the floor through the existing window mask.
+  float bounce = max(worldNormal.y,0.) * reach * access;
+  reflectedLight.indirectDiffuse += material.diffuseContribution * vec3(.13,.17,.21) * bounce;
+  reflectedLight.indirectDiffuse += material.diffuseContribution * vec3(.32,.42,.54) * sky * reach * access;
   reflectedLight.directSpecular *= (1.0 - 0.48 * enclosure) * mix(1., contact, floorWeight);
   reflectedLight.indirectDiffuse *= mix(0.20, 1.0, visibility);
   reflectedLight.indirectSpecular *= mix(0.45, 1.0, visibility);
@@ -254,14 +263,18 @@ export function prepareClinicRendering(scene: T.Scene, clickableScreens: Readonl
 
   // A doorway can expose a sliver of a room while the partition still
   // obscures most of its furniture. Test the static batches individually.
-  const fixtures: {mesh: T.Mesh; mask: number; box: T.Box3}[] = [];
+  const fixtures: {mesh: T.Mesh; mask: number; box: T.Box3; blocked: boolean}[] = [];
   scene.traverseVisible(mesh => {
-    if (!(mesh instanceof T.Mesh) || mesh.layers.mask === 1 || mesh.children.length
+    if (!(mesh instanceof T.Mesh) || !mesh.frustumCulled || mesh.children.length
       || mesh instanceof T.SkinnedMesh || mesh.morphTargetInfluences || clickableScreens.has(mesh)) return;
     if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
     const box = mesh.geometry.boundingBox!.clone().applyMatrix4(mesh.matrixWorld);
-    fixtures.push({mesh, mask: mesh.layers.mask, box});
+    box.expandByScalar(.002);
+    fixtures.push({mesh, mask: mesh.layers.mask, box, blocked: false});
   });
+  const frustum = new T.Frustum();
+  const projection = new T.Matrix4();
+  const lastProjection = new T.Matrix4();
   let firstPass = true;
   const previous = new T.Vector3(Infinity, Infinity, Infinity);
   return (camera: T.PerspectiveCamera) => {
@@ -272,12 +285,23 @@ export function prepareClinicRendering(scene: T.Scene, clickableScreens: Readonl
       camera.layers.enableAll();
       return;
     }
-    if (!position.equals(previous)) {
+    // Three's bounding spheres extend far beyond long, thin furnishings.
+    // Reject only static boxes wholly outside the view. Cache partition
+    // tests across turns and reuse visibility while only the patient moves.
+    camera.updateMatrixWorld();
+    projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    const moved = !position.equals(previous);
+    if (moved || !projection.equals(lastProjection)) {
       previous.copy(position);
-      for (const {mesh, mask, box} of fixtures) {
-        const occluded = behindCorridorWall(position, box, -division)
-          || behindCorridorWall(position, box, division);
-        mesh.layers.mask = occluded ? 0 : mask;
+      lastProjection.copy(projection);
+      frustum.setFromProjectionMatrix(projection);
+      for (const fixture of fixtures) {
+        const {mesh, mask, box} = fixture;
+        if (moved && mask !== 1) {
+          fixture.blocked = behindCorridorWall(position, box, -division)
+            || behindCorridorWall(position, box, division);
+        }
+        mesh.layers.mask = !fixture.blocked && frustum.intersectsBox(box) ? mask : 0;
       }
     }
     camera.layers.set(0);
@@ -288,5 +312,68 @@ export function prepareClinicRendering(scene: T.Scene, clickableScreens: Readonl
         && !behindCorridorWall(position, bounds, -division)
         && !behindCorridorWall(position, bounds, division)) camera.layers.enable(index + 1);
     }
+  };
+}
+
+// The authored clock is the clinic's only transmissive object. Three renders
+// all opaque surfaces a second time for its glass. Keep the original full-size
+// MSAA target, mip chain and physical material, but restrict the extra draws
+// to a padded sub-frustum around the glass. No changes to the main pass.
+export function boundClockTransmission(renderer:T.WebGLRenderer,scene:T.Scene) {
+  const glass:T.Mesh[]=[];
+  scene.traverseVisible(object=>{
+    if(!(object instanceof T.Mesh)) return;
+    const materials=Array.isArray(object.material)?object.material:[object.material];
+    for(const material of materials) {
+      if(material instanceof T.MeshPhysicalMaterial && material.transmission>0) glass.push(object);
+    }
+  });
+  const clock=glass[0];
+  if(glass.length!==1 || !(clock.material instanceof T.MeshPhysicalMaterial)
+    || clock.material.name!=='wall_clock_glass' || clock.material.thickness!==0) return;
+
+  const bounds=new T.Box3().setFromObject(clock);
+  const viewBounds=new T.Box3(), projection=new T.Matrix4(), crop=new T.Matrix4();
+  const rect=new T.Vector4(), area=new T.Frustum();
+  const draw=renderer.renderBufferDirect.bind(renderer);
+  let pass:T.WebGLRenderTarget|null=null;
+  let clipped=false;
+  renderer.renderBufferDirect=(camera,world,geometry,material,object,group)=>{
+    const target=renderer.getRenderTarget();
+    if(!target) pass=null;
+    else if(world===scene && target.samples>=4 && target.texture.generateMipmaps
+      && renderer.toneMapping===T.NoToneMapping && camera instanceof T.PerspectiveCamera) {
+      if(target!==pass){
+        pass=target;
+        clipped=false;
+        viewBounds.copy(bounds).applyMatrix4(camera.matrixWorldInverse);
+        // Projection is unbounded if the near plane intersects the clock.
+        if(viewBounds.max.z < -camera.near){
+          viewBounds.applyMatrix4(camera.projectionMatrix);
+          const w=target.width,h=target.height;
+          // Zero thickness means no displaced rays. Include both bicubic mip
+          // footprints (authored roughness map peaks at 91/255) and MSAA edges.
+          const pad=4*Math.pow(2,Math.ceil(Math.log2(w)*.4))+4;
+          const left=Math.max(0,Math.floor((viewBounds.min.x+1)*w*.5)-pad);
+          const right=Math.min(w,Math.ceil((viewBounds.max.x+1)*w*.5)+pad);
+          const bottom=Math.max(0,Math.floor((viewBounds.min.y+1)*h*.5)-pad);
+          const top=Math.min(h,Math.ceil((viewBounds.max.y+1)*h*.5)+pad);
+          const width=right-left,height=top-bottom;
+          if(width>0 && height>0 && width*height<w*h*.9){
+            rect.set(left,bottom,width,height);
+            // WebGLRenderer restores the default scissor on target change.
+            renderer.state.scissor(rect);
+            renderer.state.setScissorTest(true);
+            crop.set(w/width,0,0,(w-left-right)/width,
+              0,h/height,0,(h-bottom-top)/height,0,0,1,0,0,0,0,1);
+            projection.multiplyMatrices(crop,camera.projectionMatrix).multiply(camera.matrixWorldInverse);
+            area.setFromProjectionMatrix(projection);
+            clipped=true;
+          }
+        }
+      }
+      if(clipped && object.frustumCulled && !area.intersectsObject(object))return;
+    }
+    draw(camera,world,geometry,material,object,group);
   };
 }

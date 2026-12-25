@@ -1,15 +1,21 @@
+import {ClinicSettings, loadPreferences, storageKey, type Preferences} from './ClinicSettings';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 const authoredClinicAsset = new URL('./assets/preclinic-authored.glb', import.meta.url).href;
 const clinicAsset = new URL('./assets/clinic-interior.glb', import.meta.url).href;
-const patientAsset = new URL('./assets/alex-seated.glb', import.meta.url).href;
+const patientModels: Record<string,string> = {
+  'Jordan Ellis': new URL('./assets/jordan-seated.glb', import.meta.url).href,
+  'Sam Rivera': new URL('./assets/sam-seated.glb', import.meta.url).href,
+  'Dev Shah': new URL('./assets/dev-seated.glb', import.meta.url).href,
+};
+const alexAsset = new URL('./assets/alex-seated.glb', import.meta.url).href;
 const roomAsset = new URL('./assets/consultation-room.glb', import.meta.url).href;
 import { refineFurniture } from './furnitureFinish';
-import { refinePatient } from './patientFinish';
+import { refinePatient, fitSeatedPose } from './patientFinish';
 import { refineWindows } from './clinicWindows';
 import { refineFinishes } from './clinicFinishes';
 import { refineDetails, terminalDisplay } from './clinicDetails';
-import { loadRoomProbes, prepareClinicRendering, skipUnlitShading } from './clinicRendering';
+import { boundClockTransmission, loadRoomProbes, prepareClinicRendering, skipUnlitShading } from './clinicRendering';
 import authoredLighting from './assets/preclinic-authored.json';
 import { clinicFootprints } from './authoredClinicFootprints';
 import { makeClinicArchitecture } from './clinicArchitecture';
@@ -46,6 +52,17 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
 }) {
   const viewport=useRef<HTMLDivElement>(null);
   const shell=useRef<HTMLElement>(null);
+  const [prefs,setPrefs]=useState(loadPreferences);
+  const [saved,setSaved]=useState(true);
+  const currentPrefs=useRef(prefs);
+  const refreshView=useRef<(()=>void)|undefined>(undefined);
+  const changePrefs=(next:Preferences)=>{
+    currentPrefs.current=next;
+    setPrefs(next);
+    refreshView.current?.();
+    try { localStorage.setItem(storageKey,JSON.stringify(next)); setSaved(true); }
+    catch { setSaved(false); }
+  };
   const playerMarker=useRef<HTMLSpanElement>(null);
   const [fullScreen, setFullScreen]=useState(false);
   const [expanded, setExpanded]=useState(false);
@@ -118,6 +135,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
   useEffect(() => {
     const host=viewport.current;
     if(!host || failed) return;
+    const patientAsset=patientModels[patient] ?? alexAsset;
     let renderer: T.WebGLRenderer;
     try { renderer=new T.WebGLRenderer({antialias:true,powerPreference:"high-performance"}); }
     catch { setFailed(true); return; }
@@ -863,8 +881,26 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       () => console.warn('Contact map unavailable'),
     );
     textures.push(contactMap);
-    new GLTFLoader().load(authoredClinicAsset, ({scene: authored, animations}) => {
-      if (disposed) { disposeMeshes(authored); return; }
+    // The clinic contains Alex. Load just the selected replacement alongside it.
+    const loader=new GLTFLoader();
+    const selected=patientModels[patient] ? loader.loadAsync(patientAsset).catch(error=>{
+      console.warn('Patient unavailable',error);
+      return null;
+    }) : Promise.resolve(null);
+    loader.load(authoredClinicAsset, async ({scene: authored, animations}) => {
+      const replacement=await selected;
+      if (disposed) { disposeMeshes(authored); if(replacement) disposeMeshes(replacement.scene); return; }
+      if(replacement) {
+        const original=authored.getObjectByName('Armature');
+        const anchor=original?.parent;
+        if(original && anchor) {
+          original.removeFromParent();
+          disposeMeshes(original);
+          anchor.add(replacement.scene);
+          animations=replacement.animations;
+          authored.updateMatrixWorld(true);
+        }
+      }
       authoredPending = false;
       blenderClinicLoaded = true;
       for (const object of originalArchitecture) object.visible = false;
@@ -923,7 +959,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
           object.shadow.normalBias = .009;
         }
       });
-      refinePatient(authored);
+      if (!replacement) refinePatient(authored);
       // The seated clip stays inside the chair footprint. Give the moving
       // head and limbs clearance while culling the rig outside the view.
       const seated = authored.getObjectByName('char1');
@@ -953,10 +989,15 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       walls.splice(0,walls.length,...clinicFootprints,...authoredLighting.fixtures);
       const idle = animations.find(clip => /seated idle/i.test(clip.name));
       if (idle) {
+
         patientHead = authored.getObjectByName('Head');
         patientMixer = new T.AnimationMixer(authored);
+        patientMixer.timeScale = patient==='Dev Shah' ? .82 : patient==='Jordan Ellis' ? 1.12 : patient==='Sam Rivera' ? .91 : 1;
         patientMixer.clipAction(idle).play();
         patientMixer.update(0);
+        // Fit against the seated keyframe, not the GLB bind pose.
+        fitSeatedPose(authored,idle,patient);
+        patientMixer.setTime(0);
         const animated = new Set<T.Object3D>();
         for (const track of idle.tracks) {
           const {nodeName} = T.PropertyBinding.parseTrackName(track.name);
@@ -980,16 +1021,24 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       const shadows = loadRoomProbes(() => { needsDraw = true; }, true);
       textures.push(probes, shadows);
       skipUnlitShading(scene, contactMap, probes, shadows);
+      boundClockTransmission(renderer,scene);
       renderer.shadowMap.needsUpdate = true;
       needsDraw = true;
     }, undefined, error => {
       if (disposed) return;
       authoredPending = false;
       needsDraw = true;
+      void selected.then(model=>{ if(model) disposeMeshes(model.scene); });
       console.warn('Authored clinic unavailable; loading the previous clinic.',error);
       loadDefaultClinic();
     });
 
+    // Cover the full seated rig, including head turns and extended feet.
+    // Keep animation time advancing offscreen so turning back stays seamless.
+    const patientBounds = new T.Box3(new T.Vector3(-6.95,-.35,1.42), new T.Vector3(-4.64,2.18,3.58));
+    const patientView = new T.Frustum();
+    const patientProjection = new T.Matrix4();
+    let patientInView = true;
     let yaw=0,pitch=0,last=0;
     let currentLocation: RoomId | 'corridor' = 'corridor';
     let drag: {x:number;y:number;travel:number} | undefined;
@@ -997,11 +1046,22 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     ray.layers.enableAll();
     const cursor = new T.Vector2();
     const screens = [...monitorScreens.keys()];
+    // The seated rigs share the chair position. Use broad volumes for taps
+    // instead of skinning every vertex for each pointer movement.
+    const patientHits = [
+      new T.Box3(new T.Vector3(-6.17,.55,2.19),new T.Vector3(-5.72,1.15,2.81)),
+      new T.Box3(new T.Vector3(-6.14,1.10,2.32),new T.Vector3(-5.76,1.54,2.68)),
+      new T.Box3(new T.Vector3(-6.04,.24,2.25),new T.Vector3(-5.43,.72,2.75)),
+    ];
+    const hitPoint=new T.Vector3();
     const monitorAt = (event: PointerEvent) => {
       const rect = canvas.getBoundingClientRect();
       cursor.set((event.clientX-rect.left)/rect.width*2-1, 1-(event.clientY-rect.top)/rect.height*2);
       camera.updateMatrixWorld();
       ray.setFromCamera(cursor,camera);
+      if(currentLocation==='consult' && patientHits.some(box=>
+        ray.ray.intersectBox(box,hitPoint) && hitPoint.distanceTo(camera.position)<=operatingRange
+      )) return 'consult' as const;
       const hit = ray.intersectObjects(screens,false)[0];
       const id = hit && monitorScreens.get(hit.object as T.Mesh);
       return hit && id === currentLocation && hit.distance <= operatingRange ? id : undefined;
@@ -1017,8 +1077,9 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
         const dx = event.clientX-drag.x, dy = event.clientY-drag.y;
         drag.travel += Math.hypot(dx,dy);
         if (drag.travel >= 5) {
-          yaw -= dx*.004;
-          pitch = T.MathUtils.clamp(pitch-dy*.004,-1.1,1.1);
+          const look=.004*currentPrefs.current.sensitivity/100;
+          yaw -= dx*look;
+          pitch = T.MathUtils.clamp(pitch-dy*look*(currentPrefs.current.invert?-1:1),-1.1,1.1);
         }
         drag.x = event.clientX;
         drag.y = event.clientY;
@@ -1055,16 +1116,16 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       const height = Math.max(1,host.clientHeight);
       const pixelBudgetScale = Math.sqrt(2_073_600 / Math.max(1,width*height));
       const nativeScale = Math.min(window.devicePixelRatio,1.5,pixelBudgetScale);
-      renderer.setDrawingBufferSize(width,height,nativeScale);
+      renderer.setDrawingBufferSize(width,height,nativeScale*currentPrefs.current.scale/100);
     };
-    const resize=new ResizeObserver(()=>{
+    const updateView=()=>{
       const width = host.clientWidth;
       const height = Math.max(1,host.clientHeight);
       camera.aspect=width/height;
       // Keep nearby room signs in frame when the viewport narrows in portrait.
       const minimumHorizontalFov = T.MathUtils.degToRad(52);
       const portraitFov = T.MathUtils.radToDeg(2 * Math.atan(Math.tan(minimumHorizontalFov / 2) / camera.aspect));
-      camera.fov = T.MathUtils.clamp(portraitFov, 64, 78);
+      camera.fov = Math.max(currentPrefs.current.fov, Math.min(portraitFov,78));
       terminalCamera.aspect=camera.aspect;
       terminalCamera.updateProjectionMatrix();
       camera.updateProjectionMatrix();
@@ -1072,18 +1133,28 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       needsDraw=true;
-    });
+    };
+    refreshView.current=updateView;
+    const resize=new ResizeObserver(updateView);
     resize.observe(host);
     const canMove=(x:number,z:number)=>!walls.some(w=>Math.abs(x-w.x)<w.w/2+.26 && Math.abs(z-w.z)<w.d/2+.26);
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let markerX = NaN, markerZ = NaN, markerYaw = NaN, previousPitch = NaN;
     let previousMonitor: RoomId | undefined;
     let drewFirstFrame = false;
+    let due=0;
     renderer.setAnimationLoop((time)=>{
+      const settings=currentPrefs.current;
+      if(settings.fps){
+        const interval=1000/settings.fps;
+        if(time+.5<due)return;
+        due=(time-due>=interval ? time : due)+interval;
+      } else due=0;
+      const still=settings.still || reduceMotion.matches;
       const dt=Math.min(.25,(time-(last||time))/1000);last=time;
       const has=(key:string)=>Number(!wasToolOpen.current && keys.current.has(key));
-      yaw+=(has('arrowleft')-has('arrowright'))*dt*1.65;
-      pitch=T.MathUtils.clamp(pitch+(has('arrowup')-has('arrowdown'))*dt*1.3,-1.1,1.1);
+      yaw+=(has('arrowleft')-has('arrowright'))*dt*1.65*settings.sensitivity/100;
+      pitch=T.MathUtils.clamp(pitch+(has('arrowup')-has('arrowdown'))*dt*1.3*settings.sensitivity/100,-1.1,1.1);
       camera.rotation.set(pitch,yaw,0);
       const forward=has('w')-has('s'), right=has('d')-has('a');
       const speed=dt*3.1/Math.max(1,Math.hypot(forward,right));
@@ -1114,12 +1185,13 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
         : 'corridor';
       if(region !== currentLocation){ currentLocation=region;setLocation(region); }
       const station=stations.find(s=>s.id===region && Math.hypot(s.x-p.x,s.z-p.z)<operatingRange-.13);
-      const next=clinicRooms.find(r=>r.id===station?.id);
+      const byPatient=region==='consult' && Math.hypot(p.x+5.99,p.z-2.50)<operatingRange;
+      const next=clinicRooms.find(r=>r.id===(byPatient?'consult':station?.id));
       if(next!==nearby.current){nearby.current=next;setTarget(next);}
       if (pitch!==previousPitch) { previousPitch=pitch; needsDraw=true; }
       const animatePatient = !wasToolOpen.current && region === 'consult';
       if (patientMixer && animatePatient) {
-        if (!reduceMotion.matches) {
+        if (!still) {
           patientMixer.update(dt);
           if (patientHead?.parent) {
             const distance = Math.hypot(p.x + 5.99, p.z - 2.50);
@@ -1132,7 +1204,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
             patientHead.quaternion.premultiply(headTurnRotation.setFromAxisAngle(headTurnAxis, patientTurn));
           }
           animatedRoots.forEach(root => root.updateMatrixWorld(true));
-          needsDraw = true;
+          if (patientInView) needsDraw = true;
         } else if (patientTurn) {
           patientTurn = 0;
           patientMixer.setTime(0);
@@ -1142,7 +1214,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       } else if (importedPatient && animatePatient) {
         const weights = importedPatient.morphTargetInfluences!;
         const names = importedPatient.morphTargetDictionary!;
-        if (reduceMotion.matches) {
+        if (still) {
           if (weights.some(Boolean)) { weights.fill(0); needsDraw = true; }
         } else {
           const turn = T.MathUtils.clamp(Math.atan2(p.z - 2.5, p.x + 5.84) * 2.6, -1, 1);
@@ -1152,7 +1224,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
           weights[names['Look right']] = T.MathUtils.lerp(weights[names['Look right']], Math.max(0, -turn), blend);
           needsDraw = true;
         }
-      } else if (seatedPatient && animatePatient && !reduceMotion.matches) {
+      } else if (seatedPatient && animatePatient && !still) {
         const {figure, torso, face, eyes} = seatedPatient;
         const blinkTime = (time / 1000) % 5.3;
         const openness = blinkTime < .15 ? .12 + .88 * Math.abs(blinkTime - .075) / .075 : 1;
@@ -1177,6 +1249,11 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       if (needsDraw && !authoredPending) {
         const viewCamera = openStation ? terminalCamera : camera;
         cullRooms?.(viewCamera);
+        if (patientMixer && animatePatient) {
+          camera.updateMatrixWorld();
+          patientProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+          patientInView = patientView.setFromProjectionMatrix(patientProjection).intersectsBox(patientBounds);
+        }
         renderer.render(scene, viewCamera);
         needsDraw = false;
         if (!drewFirstFrame) {
@@ -1187,6 +1264,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     });
     return ()=>{
       disposed=true;
+      refreshView.current=undefined;
       renderer.setAnimationLoop(null);resize.disconnect();window.removeEventListener('blur',clear);
       canvas.removeEventListener('webglcontextlost',lost);clear();nearby.current=undefined;
       disposeMeshes(scene);
@@ -1210,6 +1288,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
   return <section ref={shell} className={'walk-clinic' + (expanded ? ' walk-expanded' : '')} aria-label="Walkable clinic">
     <header className="walk-header"><div><h2>{locationName} <span className="walk-patient-title">· {patient}</span></h2>{failed ? <p>Choose a clinical station below.</p> : <p><span className="walk-keyboard-hint">WASD to walk · Drag to look</span><span className="walk-touch-hint">Hold to walk · Swipe to look</span></p>}</div>
       <div className="walk-header-actions">
+      {!failed && <ClinicSettings value={prefs} change={changePrefs} saved={saved} clearKeys={()=>keys.current.clear()}/>}
       {!failed && <button type="button" className="walk-fullscreen" onClick={() => void toggleFullscreen()}>
         {fullScreen || expanded ? 'Exit fullscreen' : 'Fullscreen'}
       </button>}</div>
@@ -1226,7 +1305,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     </details>}
     {guided && !toolOpen && <p className="clinic-guided-step">
       {location === 'corridor'
-        ? (!progress.interview ? 'Start in Consultation Suite and ask Alex what brought him in.'
+        ? (!progress.interview ? 'Ask ' + patient.split(' ')[0] + ' about timing and a second history topic in Consultation.'
           : !progress.exam ? 'Next, visit the Examination Bay to collect a finding.'
           : !progress.tests ? 'Next, visit the Diagnostics Lab to review a test result.'
           : 'Visit the Care Planning Office to put your findings together.')
@@ -1236,8 +1315,8 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     {failed ? <div className="simulation-fallback"><p role="status">The 3D view is unavailable on this device.</p>
       {clinicRooms.map(room=><button className="walk-fullscreen" key={room.id} onClick={()=>activate.current(room.id)}>{room.name}</button>)}
     </div> : <>
-      <div className="walk-screen" inert={toolOpen}><div className="walk-viewport" ref={viewport}/><div className="walk-reticle" aria-hidden="true">+</div>
-        <div className="walk-minimap" role="img" aria-label={'Clinic minimap. Current location: '+locationName}>
+      <div className="walk-screen" inert={toolOpen}><div className="walk-viewport" ref={viewport}/><div style={{display:prefs.reticle?undefined:"none"}} className="walk-reticle" aria-hidden="true">+</div>
+        <div style={{display:prefs.map?undefined:"none"}} className="walk-minimap" role="img" aria-label={'Clinic minimap. Current location: '+locationName}>
           <div className="walk-minimap-plan" aria-hidden="true">
             <span className={location==='lab'?'here':''} title="Diagnostics Lab">Lab</span>
             <span className={location==='plan'?'here':''} title="Care Planning Office">Plan</span>
@@ -1247,7 +1326,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
           </div>
           <span className="walk-minimap-player" ref={playerMarker} aria-hidden="true"/>
         </div>
-        <div className="walk-prompt" aria-live="polite">{!sceneReady ? 'Loading the clinic…' : target ? <><span className="walk-keyboard-hint">Click the monitor or press E</span><span className="walk-touch-hint">Tap the monitor or use the button below</span></> : 'Approach a monitor in any room.'}</div>
+        <div className="walk-prompt" aria-live="polite">{!sceneReady ? 'Loading the clinic…' : target ? <><span className="walk-keyboard-hint">{target.id==='consult' ? 'Select '+patient.split(' ')[0]+' or press E to interview' : 'Press E to open '+target.name}</span><span className="walk-touch-hint">{target.id==='consult' ? 'Tap '+patient.split(' ')[0]+' to interview' : 'Use the station button below'}</span></> : 'Approach a monitor in any room.'}</div>
       </div>
     </>}
     {toolOpen && <div className="terminal-view">
@@ -1283,7 +1362,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
           <button type="button" aria-label="Turn left" {...hold('arrowleft')}>↶</button>
           <button type="button" aria-label="Turn right" {...hold('arrowright')}>↷</button>
         </div>
-        <button type="button" className="primary" disabled={!target} onClick={()=>target&&activate.current(target.id)}>Use monitor</button>
+        <button type="button" className="primary" disabled={!target} onClick={()=>target&&activate.current(target.id)}>{target?.id==='consult'?'Interview':'Use monitor'}</button>
       </div>}
   </section>;
 }

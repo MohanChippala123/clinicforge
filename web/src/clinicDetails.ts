@@ -13,6 +13,18 @@ const prints = [
 ] as const;
 
 export function refineDetails(root: T.Object3D, onReady: () => void): void {
+  // Empty bed: the monitor is powered down. Keep the black display and bezel.
+  root.traverse(o=>{
+    if(!(o instanceof T.Mesh))return;
+    if (/^(Trace|Vital_signs)(00[12])?$/.test(o.name)) o.visible=false;
+    // Keep the lid, band, label and bottle together when offsetting a row.
+    const piece=/^(?:Reagent|Label|Band|Closure)([0-9]*)$/.exec(o.name);
+    if(piece && o.position.x < -2 && o.position.z<0 && o.position.y>1.2){
+      const slot=Number(piece[1]);
+      o.position.z+=.023*Math.sin(slot*1.7);
+      o.position.x+=.005*Math.cos(slot*.85);
+    }
+  });
   // The exam room dispenser covers the original frame. Hang it on the
   // clear wall beyond the window, keeping its mat and frame together.
   for (const name of ['Artwork_field001', 'Artwork_frame001', 'Artwork_print001']) {

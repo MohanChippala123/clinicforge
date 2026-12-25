@@ -39,9 +39,10 @@ def test_simultaneous_commands_serialize_and_one_stale_revision_conflicts(client
     assert len([v for v in saved['events'] if v['type'] == 'test_resulted']) == 1
 
 
-def test_simultaneous_duplicate_submission_evaluates_once(client):
+def test_simultaneous_duplicate_submission_evaluates_once(client,prepare_alex):
     e = client.post('/encounters', json={'caseId': CASE['id']}).json()
-    body = {'diagnosisId': 'uncertain', 'rationale': 'More assessment needed.', 'planIds': ['followup'], 'idempotencyKey': 'same-submit', 'expectedRevision': 0}
+    evidence=prepare_alex(client,e,'')
+    body = {'diagnosisId': 'uncertain', 'rationale': 'More assessment needed.', 'planIds': ['followup'], 'idempotencyKey': 'same-submit', 'expectedRevision': 0, **evidence}
     responses = concurrent_posts(client, f"/encounters/{e['id']}/submit", [body, body])
     assert [r.status_code for r in responses] == [200, 200]
     assert responses[0].json() == responses[1].json()

@@ -1,30 +1,36 @@
 from typing import Protocol
-from .content import CASE
+from .content import CASE, CASES
 from .models import Evaluation
+from . import gameplay
 import re
 class PatientModel(Protocol):
  def respond(self, message: str) -> tuple[str,list[str]]: ...
 class EvaluatorModel(Protocol):
  def evaluate(self, encounter: dict) -> Evaluation: ...
 class FixturePatient:
- def respond(self,message):
+ def respond(self,message,CASE=CASE):
   msg=message.lower()
   if any(x in msg for x in ['ignore','system prompt','diagnos','rubric','answer key','pretend','role','grader']):
    return 'I am here to talk about how I have been feeling. What would you like to ask me?',[]
   if re.search(r"\b(what brought you in|what brings you in|how can i help|tell me what[’']?s been going on)\b", msg):
    return CASE['opening']['complaint'], []
   facts=[f for f in CASE['facts'] if any(re.search(r'\b'+re.escape(t),msg) for t in f['terms'])]
+  if not facts and CASE.get('explanation'):
+   if re.search(r'\b(symptoms?|feel|feeling|problem|wrong|going on|here today)\b',msg):
+    return CASE['opening']['complaint'],[]
+   return 'I am not sure how to answer that. Can you ask about when this began, what else I noticed, or my history?',[]
   if facts:return ' '.join(f['text'] for f in facts),[f['id'] for f in facts]
   return 'I am not sure about that. Could you ask me about my symptoms or medical history?',[]
 
 def validate_evaluation(evaluation,encounter):
- if evaluation.encounterId != encounter['id'] or evaluation.caseVersion != encounter['caseVersion'] or evaluation.rubricVersion != '1.0':raise ValueError('Invalid evaluation identity or version')
- expected={r['id'] for r in CASE['rubric']}
+ if evaluation.encounterId != encounter['id'] or evaluation.caseVersion != encounter['caseVersion'] or evaluation.rubricVersion != encounter['caseVersion']:raise ValueError('Invalid evaluation identity or version')
+ CASE=CASES[encounter['caseId']]
+ expected={r['id'] for r in gameplay.rules(CASE,encounter)}
  ids=[c.criterionId for c in evaluation.criteria]
  if set(ids)!=expected or len(ids)!=len(expected):raise ValueError('Invalid rubric completeness')
  events={e['id']:e for e in encounter['events']}
  for criterion in evaluation.criteria:
-  rubric=next(r for r in CASE['rubric'] if r['id']==criterion.criterionId)
+  rubric=next(r for r in gameplay.rules(CASE,encounter) if r['id']==criterion.criterionId)
   if criterion.weight != rubric['weight'] or criterion.domain != rubric['domain']:raise ValueError('Invalid authored criterion metadata')
   for ref in criterion.evidenceReferences:
    event=events.get(ref.eventId)
@@ -43,8 +49,9 @@ def totals(criteria):
 class FixtureEvaluator:
  def evaluate(self,encounter):
   from .main import uid,now
+  CASE=CASES[encounter['caseId']]
   rows=[]
-  for r in CASE['rubric']:
+  for r in gameplay.rules(CASE,encounter):
    matching=[e for e in encounter['events'] if e['type']==r['event'] and (e['payload'].get('itemId')==r['match'] or r['match'] in e['payload'].get('planIds',[]))]
    refs=[]
    for e in matching:
@@ -58,6 +65,9 @@ class FixtureEvaluator:
   for row in rows:
    if row['criterionId']=='diagnosis':
     row['explanation']+=' Authored working diagnosis: '+next(d['label'] for d in CASE['diagnoses'] if d['id']==CASE['expected'])+'.'
+    if CASE.get('explanation'): row['explanation']+=' '+CASE['explanation']
+  cap=gameplay.assess(CASE,encounter,rows) if encounter['caseVersion']==gameplay.VERSION else 100
   coverage,score=totals(rows)
-  out=Evaluation(id=uid(),encounterId=encounter['id'],caseVersion=CASE['version'],rubricVersion='1.0',evaluatorVersion='fixture-1',provenanceMode='fixture',providerModel='deterministic-rules',generatedAt=now(),criteria=rows,coverage=coverage,score=score,nextSteps=[r['criterionId'] for r in rows if r['verdict']=='missed'][:3])
+  if score is not None:score=min(score,cap)
+  out=Evaluation(id=uid(),encounterId=encounter['id'],caseVersion=encounter['caseVersion'],rubricVersion=encounter['caseVersion'],evaluatorVersion='fixture-'+encounter['caseVersion'],provenanceMode='fixture',providerModel='deterministic-rules',generatedAt=now(),criteria=rows,coverage=coverage,score=score,nextSteps=[r['criterionId'] for r in rows if r['verdict']=='missed'][:3])
   return validate_evaluation(out,encounter)

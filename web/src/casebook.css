@@ -174,3 +174,114 @@
 @media(max-width:760px) {
   .studio .patient-plate .motion-portrait-image { inset:-20% -8%; background-position: center 53% }
 }
+
+/* Keep room names clear of the moving position marker. */
+.studio .walk-minimap-plan { inset: 8%; grid-template-columns: 1fr .52fr 1fr; }
+.studio .walk-minimap-plan > span:not(.walk-minimap-passage) {
+  align-items: start;
+  padding-top: 3px;
+  font: 500 clamp(9px, 1vw, 11px)/1.2 system-ui, sans-serif;
+  background: #ffffff14;
+  border: 1px solid #ffffff24;
+  border-radius: 3px;
+}
+.studio .walk-minimap-plan > span:nth-child(n+3):not(.walk-minimap-passage) {
+  align-items: end;
+  padding: 0 0 3px;
+}
+.studio .walk-minimap-plan > span.here:not(.walk-minimap-passage) {
+  background: #70d6b532;
+  border-color: #92dec499;
+}
+.studio .walk-minimap-player { width: 10px; height: 12px; }
+
+.case-roster {display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:18px 0}
+.studio .case-roster button {display:grid;text-align:left;justify-items:start;gap:4px;padding:14px;background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:5px;white-space:normal}
+.studio .case-roster button[aria-pressed=true] {background:#173f37;color:white;border-color:#173f37}
+.case-roster span,.case-roster small {font-weight:400;font-size:.9rem}
+.case-roster small {opacity:.82}
+.intake-sheet {position:absolute;inset:0;background:#153d36;color:#fff;padding:9%;font-variant-numeric:tabular-nums}
+.studio .intake-sheet h2 {color:#bddbd0;font-size:1rem;margin:0 0 18px}
+.studio .intake-sheet p {color:white;padding:10px 0;margin:0;border-top:1px solid #ffffff3d;font-size:1.15rem}
+@media(max-width:760px) {
+.case-roster {grid-template-columns:1fr 1fr}
+.studio .case-roster button {padding:9px}
+.patient-plate:has(.intake-sheet) {height:330px}
+.intake-sheet {padding:18px}
+.studio .intake-sheet p {padding:6px 0;font-size:1rem}
+}
+
+.studio .pretest {display:grid;gap:8px;margin:12px 0 18px;padding:14px;background:#eaf2ed;color:#173f37;border-left:3px solid #397660;line-height:1.4}
+.studio .pretest label {font-weight:600}
+.studio .pretest select {width:100%;min-width:0;max-width:100%;padding:9px 6px;background:white;color:#173f37;border:1px solid #93afa3;border-radius:4px;font-size:1rem}
+.studio .pretest small {font-size:.87rem}
+
+.practice-mode > div { flex-wrap:wrap; column-gap:16px; row-gap:4px }
+.studio .reasoning-fields {display:grid;gap:8px;min-width:0;padding:14px;background:#f2f6f3;border:1px solid #cad8d1}
+.studio .reasoning-fields select {width:100%;max-width:100%;min-width:0;text-overflow:ellipsis}
+.studio .reasoning-fields p,.studio .reasoning-fields blockquote {margin:0 0 8px;line-height:1.5;color:#2b5046}
+.studio .case-score {display:block;font-size:2.25rem;line-height:1.3}
+
+.studio[data-case="breathing-01"] { --portrait:url('./assets/jordan.webp') }
+.studio[data-case="sleep-01"] { --portrait:url('./assets/sam.webp') }
+.studio[data-case="energy-02"] { --portrait:url('./assets/dev.webp') }
+.studio[data-case]:not([data-case="fatigue-01"]) :is(.motion-avatar-patient,.case-patient-photo,.case-launch-art,.patient-plate .motion-portrait-image) {
+  background-image:var(--portrait); background-position:center 26%; background-size:cover;
+}
+.studio[data-case]:not([data-case="fatigue-01"]) .patient-plate .motion-portrait-image {inset:0;background-position:center 16%}
+.studio[data-case]:not([data-case="fatigue-01"]) .motion-avatar-patient {background-size:220%;background-position:center 23%}
+.arrival-vitals {margin-bottom:18px;font-size:.95rem}
+.arrival-vitals summary {cursor:pointer;font-weight:600}
+.arrival-vitals span {display:inline-block;margin:8px 16px 0 0}
+
+/* Keep the launch action alongside the selected case on laptop screens. */
+@media(min-width:761px) and (max-height:900px) {
+  .studio .case-roster {margin:8px 0 16px}
+  .studio .case-roster button {padding:9px 14px;gap:1px}
+  .studio .case-launch-copy {padding:0}
+  .studio .case-launch .case-kicker {padding-bottom:8px;margin:0 0 12px}
+  .studio .case-launch h1 {font-size:clamp(2.45rem,4vw,3.5rem);max-width:16ch}
+  .studio .case-launch blockquote {margin:10px 0 14px;font-size:1.16rem}
+  .studio .patient-plate {min-height:390px}
+  .studio .practice-mode p,.studio .arrival-vitals {margin-bottom:12px}
+}
+@media(max-width:760px) {
+  .studio .case-roster {display:flex;overflow-x:auto;scroll-snap-type:x proximity;margin:8px 0 12px}
+  .studio .case-roster button {flex:0 0 44%;scroll-snap-align:start;gap:2px;padding:8px 10px}
+  .studio .case-roster button span {display:none}
+  .studio .case-launch {gap:12px}
+  .studio .patient-plate {height:clamp(115px,21dvh,190px)}
+  .studio .case-launch .case-kicker {padding:0;border:0;margin-bottom:6px;font-size:.9rem}
+  .studio .case-launch h1 {font-size:2.05rem}
+  .studio .case-launch blockquote {font-size:1rem;margin:8px 0}
+  .studio .arrival-vitals,.studio .practice-mode p {margin-bottom:8px}
+  .studio .practice-mode label {font-size:.9rem;gap:5px}
+  .studio .practice-mode>div {column-gap:12px}
+  .studio .simulation-stage.has-tool .terminal-view {
+    position:fixed;inset:0;width:100%;height:100dvh;z-index:1000;padding:0;
+    grid-template: minmax(0,1fr) / minmax(0,1fr);
+  }
+  .studio .clinical-terminal {width:100%;height:100%;min-width:0;border:0;border-radius:0}
+  .studio .clinical-terminal-bar {padding:calc(8px + env(safe-area-inset-top)) 10px 8px}
+  .studio .clinical-terminal-bar button {min-height:38px}
+  .studio .clinical-terminal .simulation-tool-content {flex:1;min-height:0;overflow:auto;padding-bottom:env(safe-area-inset-bottom)}
+  .studio .simulation-tool-content:has(.tool-interview) {display:flex;flex-direction:column}
+  .studio .clinical-terminal .tool-interview {flex:1;min-height:340px;height:auto}
+  .studio .clinical-terminal .tool-interview .timeline-panel {padding:0;min-height:0}
+  .studio .clinical-terminal .timeline-filters {display:none}
+  .studio .clinical-terminal .clinic-station-guide {font-size:.88rem;margin:0;padding:9px 14px}
+  .studio .clinical-terminal .chat-composer {padding:8px 12px}
+  .studio .clinical-terminal .chat-composer textarea {font-size:16px}
+}
+@media(max-width:760px) {
+  .studio .case-roster {display:grid;grid-template-columns:1fr 1fr;overflow:visible}
+  .studio .case-roster button {padding:6px 9px;min-height:46px}
+  .studio .case-roster small {font-size:.8rem}
+  .studio .clinical-terminal .tool-interview {margin:0;padding:0;flex:1 1 0}
+  .studio .clinical-terminal .tool-interview .timeline-panel {box-sizing:border-box;margin:0;max-height:100%}
+  .studio .clinical-terminal .chat-composer {padding-bottom:24px}
+}
+
+.studio .case-decision {margin:12px 0 20px;padding:16px;border-inline-start:3px solid #366b60;background:#edf4ef;color:#193a32}
+.studio .case-decision p {margin:8px 0;line-height:1.45}
+.studio .case-decision button {display:block;text-align:left;width:100%;margin-top:8px;white-space:normal;height:auto;padding:10px 12px}

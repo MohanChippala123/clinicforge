@@ -40,11 +40,42 @@ def act(client, e, action_id, key=None, kind='test'):
 
 
 def submission(e, key='complete'):
-    return {'diagnosisId': 'iron-deficiency', 'rationale': 'I considered the history and authored investigation findings.', 'planIds': ['cause', 'followup'], 'idempotencyKey': key, 'expectedRevision': e['revision']}
+    cases={
+        'fatigue-01':('ferritin','stores','The bleeding and low ferritin suggest iron deficiency because iron stores are depleted.'),
+        'breathing-01':('spirometry','variable','Exercise triggers wheezing and improved airflow after bronchodilator supports asthma.'),
+        'sleep-01':('glucose','sugar','Increased thirst with elevated glucose and HbA1c suggests diabetes mellitus.'),
+        'energy-02':('thyroid','primary','Cold intolerance with elevated TSH and low T4 suggests primary hypothyroidism.'),
+    }
+    test,meaning,text=cases[e['caseId']]
+    return dict(diagnosisId='iron-deficiency',rationale=text,planIds=['cause','followup'],idempotencyKey=key,
+                expectedRevision=e['revision'],historyId='bleeding' if e['caseId']=='fatigue-01' else 'pattern',
+                testId=test,interpretationId=meaning,responseId='review')
 
+
+def prepare(client,e):
+    for topic,q in [('timeline','When did it begin?'),('bleeding','Have you noticed any bleeding?')]:
+        if not any(v['type']=='fact_disclosed' and v['payload']['itemId']==topic for v in e['events']):
+            e=chat(client,e,q)
+    return act(client,e,'exam-general',kind='examination').json()
+
+
+def choose_path(client,e,index=0,safe=True):
+    from api.branches import CASES
+    route=CASES[e['caseId']][1][index]
+    e=act(client,e,route[0],kind='decision').json()
+    follow=e['events'][-1]
+    assert follow['type']=='decision_followup'
+    option=next(o for o in follow['payload']['options'] if (o['label']==route[4])==safe)
+    return act(client,e,option['id'],kind='decision').json()
 
 def finish(client, e):
-    response = client.post(f"/encounters/{e['id']}/submit", json=submission(e))
+    e=prepare(client,e)
+    body=submission(e)
+    if not any(v['type']=='test_resulted' for v in e['events']):
+        e=act(client,e,'tsh').json()
+    e=choose_path(client,e)
+    body.update(expectedRevision=e['revision'],testId=next(v['payload']['itemId'] for v in e['events'] if v['type']=='test_resulted'))
+    response = client.post(f"/encounters/{e['id']}/submit", json=body)
     assert response.status_code == 200, response.text
     return response.json()
 
@@ -62,7 +93,7 @@ def test_full_fixture_journey_and_saved_replay(client):
     evaluation = e['evaluation']
     assert evaluation['provenanceMode'] == 'fixture'
     assert evaluation['score'] == 100
-    assert evaluation['coverage'] == pytest.approx(7 / 8)
+    assert evaluation['coverage'] == pytest.approx(16 / 17)
     assert next(c for c in evaluation['criteria'] if c['criterionId'] == 'communication')['verdict'] == 'not_observable'
     validate_evaluation(Evaluation.model_validate(evaluation), e)
     assert client.get(f"/encounters/{e['id']}").json() == e
@@ -329,10 +360,10 @@ def test_groq_interview_records_only_authored_evidence(client, monkeypatch):
     question = 'When did things change, and has the water in the bowl ever turned red?'
     encounter = chat(client, encounter, question, key='ambiguous-question')
     disclosures = [e for e in encounter['events'] if e['type'] == 'fact_disclosed']
-    assert [e['payload']['itemId'] for e in disclosures] == ['timeline', 'bleeding']
+    assert [e['payload']['itemId'] for e in disclosures] == ['timeline']
     patient = next(e for e in encounter['events'] if e['type'] == 'patient_utterance_final')
     assert patient['payload']['responseSource'] == 'groq_topic_router'
-    assert patient['payload']['text'] == ' '.join(patient_model.FACTS[f] for f in ('timeline', 'bleeding'))
+    assert patient['payload']['text'] == patient_model.FACTS['timeline']
     learner = next(e for e in encounter['events'] if e['type'] == 'learner_utterance_final')
     assert learner['payload']['text'] == question
     assert all(e['sourceEventIds'] == [learner['id'], patient['id']] for e in disclosures)
@@ -348,7 +379,7 @@ def test_groq_interview_records_only_authored_evidence(client, monkeypatch):
     (429, 'reached its usage limit'),
     (401, 'model is unavailable'),
 ])
-def test_groq_error_leaves_encounter_unmodified(client, monkeypatch, provider_status, expected):
+def test_groq_error_keeps_interview_playable(client, monkeypatch, provider_status, expected):
     import httpx
 
     from api import patient_model
@@ -361,9 +392,11 @@ def test_groq_error_leaves_encounter_unmodified(client, monkeypatch, provider_st
     response = client.post(f"/encounters/{encounter['id']}/chat", json={
         'message': 'How have everyday things changed?', 'clientMessageId': 'unavailable-provider',
     })
-    assert response.status_code == 503
-    assert expected in response.json()['message']
-    assert client.get(f"/encounters/{encounter['id']}").json() == encounter
+    assert response.status_code == 200
+    saved = client.get(f"/encounters/{encounter['id']}").json()
+    reply=next(v for v in saved['events'] if v['type']=='patient_utterance_final')
+    assert reply['payload']['responseSource']=='case_rules_fallback'
+    assert 'test-only' not in response.text
 
 
 def test_simulated_medication_choice_is_persisted_without_grading(client):
@@ -371,6 +404,8 @@ def test_simulated_medication_choice_is_persisted_without_grading(client):
     options = {option['id']: option['label'] for option in brief['medicationChoices']}
     assert options['medication-oral-iron'] == 'Oral iron'
     encounter = create(client)
+    encounter=act(client,prepare(client,encounter),'ferritin').json()
+    encounter=choose_path(client,encounter)
     body = submission(encounter)
     response = client.post(f"/encounters/{encounter['id']}/submit", json={
         **body, 'planIds': [*body['planIds'], 'medication-oral-iron'],
@@ -380,7 +415,7 @@ def test_simulated_medication_choice_is_persisted_without_grading(client):
     submitted = next(e for e in completed['events'] if e['type'] == 'plan_submitted')
     assert submitted['payload']['planIds'] == ['cause', 'followup', 'medication-oral-iron']
     assert 'Draft simulation medication choice: Oral iron' in submitted['payload']['text']
-    comparison = finish(client, create(client))
+    comparison = finish(client, act(client,create(client),'ferritin').json())
     assert completed['evaluation']['score'] == comparison['evaluation']['score']
     assert completed['evaluation']['coverage'] == comparison['evaluation']['coverage']
     assert client.get(f"/encounters/{encounter['id']}").json() == completed
@@ -395,3 +430,203 @@ def test_simulated_medication_choices_are_mutually_exclusive(client):
     assert response.status_code == 422
     assert response.json()['message'] == 'Select at most one simulated medication option.'
     assert client.get(f"/encounters/{encounter['id']}").json() == encounter
+
+@pytest.mark.parametrize('case_id,diagnosis,exam,test', [
+    ('breathing-01','asthma','chest','spirometry'),
+    ('sleep-01','diabetes','hydration','glucose'),
+    ('energy-02','thyroid-low','skin','thyroid'),
+])
+def test_new_patient_journey(client,case_id,diagnosis,exam,test):
+    brief=client.get('/cases/'+case_id+'/brief').json()
+    assert 'expected' not in brief and 'explanation' not in brief
+    assert all('result' not in a for a in brief['actions'])
+    e=client.post('/encounters',json={'caseId':case_id}).json()
+    url='/encounters/'+e['id']
+    body={**submission(e),'diagnosisId':diagnosis,'planIds':['review','followup']}
+    assert client.post(url+'/submit',json=body).status_code==422
+    assert act(client,e,'exam-general',kind='examination').status_code==422
+    e=chat(client,e,'When did this start?')
+    e=chat(client,e,'Have you noticed any other symptoms?')
+    assert e['events'][-1]['payload']['itemId']=='lead'
+    e=chat(client,e,{'breathing-01':'What triggers the cough?', 'sleep-01':'Are you often thirsty?', 'energy-02':'Do you feel cold?'}[case_id])
+    e=act(client,e,exam,kind='examination').json()
+    e=act(client,e,test).json()
+    assert client.get(url).json()['caseId']==case_id
+    e=choose_path(client,e)
+    body['expectedRevision']=e['revision']
+    assert client.post(url+'/submit',json={**body,'planIds':['review','dismiss']}).status_code==422
+    done=client.post(url+'/submit',json=body).json()
+    assert done['evaluation']['score']==100
+    assert client.get(url).json()==done
+
+def test_first_impression_is_optional_case_specific_and_locked(client):
+    e=client.post('/encounters',json={'caseId':'breathing-01'}).json()
+    url='/encounters/'+e['id']+'/actions'
+    body=dict(type='test', actionId='cbc', impressionId='diabetes', expectedRevision=0, idempotencyKey='predict')
+    assert client.post(url,json=body).status_code==422
+    body['impressionId']='infection'
+    state=client.post(url,json=body).json()
+    assert client.post(url,json=body).json()==state
+    assert [v['type'] for v in state['events']][-3:]==['first_impression','test_requested','test_resulted']
+    assert client.post(url,json={**body,'actionId':'spirometry','expectedRevision':1,'idempotencyKey':'retry'}).status_code==422
+    state=act(client,state,'spirometry').json()
+    assert [v['payload']['itemId'] for v in state['events'] if v['type']=='first_impression']==['infection']
+    state=chat(client,state,'When did this start? Any other symptoms?')
+    state=chat(client,state,'What triggers the cough?')
+    state=act(client,state,'chest',kind='examination').json()
+    state=choose_path(client,state)
+    done=client.post('/encounters/'+e['id']+'/submit',json={**submission(state),'diagnosisId':'asthma','planIds':['review','followup']}).json()
+    assert done['evaluation']['score']==100
+
+@pytest.mark.parametrize('key,shortcut,question,exam,test,diagnosis,bad',[
+ ('fatigue-01','when bleed','Have you noticed any bleeding?', 'exam-general','ferritin','iron-deficiency','No bleeding and high ferritin suggest that iron deficiency is impossible.'),
+ ('sleep-01','when urine','Have you been thirsty?', 'hydration','glucose','diabetes','Thirst and glucose do not support diabetes because I think the patient has insomnia.'),
+ ('energy-02','when skin','Do you feel cold?', 'skin','thyroid','thyroid-low','He never feels cold and TSH is normal so this is not hypothyroidism.'),
+ ('breathing-01','when cough','What triggers the cough?', 'chest','spirometry','asthma','Exercise never triggers wheezing and spirometry shows no improvement, so this cannot be asthma.'),
+])
+def test_shortcut_regression(client,key,shortcut,question,exam,test,diagnosis,bad):
+    e=client.post('/encounters',json={'caseId':key,'mode':'challenge'}).json()
+    url='/encounters/'+e['id']+'/submit'
+    e=chat(client,e,shortcut)
+    assert not any(v['type']=='fact_disclosed' for v in e['events'])
+    assert client.post(url,json=submission(e)).status_code==422
+    e=chat(client,e,'When did it begin?')
+    e=chat(client,e,question)
+    e=act(client,e,exam,kind='examination').json()
+    e=act(client,e,test).json()
+    if key=='fatigue-01': e=act(client,e,'cbc').json()
+    assert sum(v['type']=='patient_question' for v in e['events'])==1
+    body={**submission(e),'diagnosisId':diagnosis,'planIds':['cause' if key=='fatigue-01' else 'review','followup']}
+    for override in [dict(rationale='.'),dict(historyId='invented'),dict(testId='invented')]:
+        assert client.post(url,json={**body,**override}).status_code==422
+    e=choose_path(client,e)
+    done=client.post(url,json={**body,'expectedRevision':e['revision'],'rationale':bad}).json()
+    assert done['evaluation']['score']<=65
+    assert next(c for c in done['evaluation']['criteria'] if c['criterionId']=='reasoning')['verdict']=='missed'
+
+def test_rationale_direction():
+    from api.gameplay import supports_finding
+    assert not supports_finding('energy-02','cold TSH with banana pencil table purple golf')
+    assert not supports_finding('fatigue-01','bleeding ferritin with red blue banana seven eight nine')
+    assert supports_finding('energy-02','Feeling cold with high TSH and low T4 suggests hypothyroidism.')
+
+@pytest.mark.parametrize('override,limit',[
+    ({'diagnosisId':'sleep-related'},45),({'planIds':['dismiss']},35),
+    ({'planIds':['cause','followup','medication-thyroid-hormone']},35),
+    ({'responseId':'wait'},35),({'interpretationId':'size'},65),
+])
+def test_v2_safety_and_reasoning_limits(client,override,limit):
+    e=prepare(client,create(client))
+    for test in ('cbc','ferritin'):
+        e=act(client,e,test).json()
+    result=client.post(f"/encounters/{e['id']}/submit",json={**submission(e),**override}).json()
+    assert result['evaluation']['score']<=limit
+    assert 'Score capped' in next(v for v in result['events'] if v['type']=='supervisor_review')['payload']['text']
+
+def test_v2_all_tests_trigger_concern_and_focus_limit(client):
+    e=prepare(client,create(client))
+    for test in ('cbc','ferritin','tsh'):
+        e=act(client,e,test).json()
+    assert sum(v['type']=='patient_concern' for v in e['events'])==1
+    done=finish(client,e)
+    assert done['evaluation']['score']==80
+
+@pytest.mark.parametrize('key',['breathing-01','sleep-01','energy-02'])
+def test_other_patients_use_own_groq_context_and_private_fallback(monkeypatch,key):
+    import httpx
+    from api import patient_model
+    from api.content import CASES
+    case=CASES[key]
+    monkeypatch.setenv('GROQ_API_KEY','test-only')
+    monkeypatch.setenv('CLINICFORGE_ENABLE_MODEL_ROUTER','1')
+    monkeypatch.setenv('CLINICFORGE_LOCAL_MODEL_URL','http://127.0.0.1:8081')
+    def post(url,*,headers,json,timeout):
+        prompt=json['messages'][0]['content']
+        assert case['opening']['name'] in prompt and 'Alex Morgan' not in prompt
+        assert all(a['result'] not in prompt for a in case['actions'])
+        if url.startswith('https://api.groq.com/'):
+            assert headers['Authorization']=='Bearer test-only'
+            if fail:return httpx.Response(429,request=httpx.Request('POST',url))
+            output='{"topics":["1"]}'
+        else:
+            assert not headers and url.startswith('http://127.0.0.1:8081/')
+            output='1'
+        return httpx.Response(200,request=httpx.Request('POST',url),json={'choices':[{'message':{'content':output}}]})
+    monkeypatch.setattr(patient_model.httpx,'post',post)
+    for fail,source in [(False,'groq_topic_router'),(True,'qwen_topic_router')]:
+        assert patient_model.interview_reply(case,'Has this been going on for months?',[])==(case['facts'][0]['text'],['timeline'],source)
+
+def test_local_clear_onset_question_avoids_ambiguous_inference(monkeypatch):
+    from api import patient_model
+    from api.content import CASES
+    monkeypatch.delenv('GROQ_API_KEY',raising=False)
+    monkeypatch.setenv('CLINICFORGE_ENABLE_MODEL_ROUTER','1')
+    monkeypatch.setenv('CLINICFORGE_LOCAL_MODEL_URL','http://127.0.0.1:8081')
+    for case in CASES.values():
+        assert patient_model.interview_reply(case,'When did these symptoms first appear?',[])[1]==['timeline']
+
+def test_challenge_initial_impression_and_followups(client):
+    e=client.post('/encounters',json={'caseId':'energy-02','mode':'challenge'}).json()
+    e=chat(client,e,'when abc xyz')
+    assert not any(v['type']=='fact_disclosed' for v in e['events'])
+    e=chat(client,e,'Since when?')
+    assert e['events'][-1]['payload']['itemId']=='timeline'
+    result=client.post(f"/encounters/{e['id']}/actions",json=dict(actionId='thyroid',type='test',impressionId='alternative',expectedRevision=e['revision'],idempotencyKey='challenge'))
+    assert result.status_code==200
+    assert 'Central hypothyroidism' in result.text
+
+def test_direction_paraphrase_and_conflicting_conclusion():
+    from api.gameplay import supports_finding
+    sentence='Feeling cold with TSH above the reference interval suggests primary hypothyroidism.'
+    assert supports_finding('energy-02',sentence)
+    assert not supports_finding('energy-02',sentence+' My final diagnosis is insomnia.')
+    assert not supports_finding('energy-02','cold high TSH hypothyroidism with banana pencil purple golf')
+
+def test_targeted_interview(client):
+    for case,q,fragment in [('breathing-01','Does it happen when you exercise?','Running'),('sleep-01','Is there any burning when you urinate?','burn')]:
+        e=client.post('/encounters',json={'caseId':case}).json()
+        e=chat(client,e,q)
+        assert fragment in e['events'][-2]['payload']['text']
+        assert e['events'][-1]['payload']['itemId']=='pattern'
+        e=chat(client,e,'How often?')
+        assert 'one specific question' not in e['events'][-1]['payload']['text']
+
+@pytest.mark.parametrize('key',['fatigue-01','breathing-01','sleep-01','energy-02'])
+@pytest.mark.parametrize('route,safe',[(0,True),(1,False)])
+def test_branch_replay(client,key,route,safe):
+    from api.gameplay import PROFILES
+    tests,_,exam,*_=PROFILES[key]
+    e=client.post('/encounters',json={'caseId':key}).json()
+    assert act(client,e,'visit',kind='decision').status_code==409
+    e=act(client,e,exam,kind='examination').json()
+    e=act(client,e,tests[0]).json()
+    e=choose_path(client,e,route,safe)
+    assert e['events'][-1]['payload']['resolved']==safe
+    assert client.get('/encounters/'+e['id']).json()==e
+    assert act(client,e,'0',kind='decision').status_code==409
+
+@pytest.mark.parametrize('verdict,expected',[('supported',100),('contradiction',65),('uncertain',100)])
+def test_optional_review(client,monkeypatch,verdict,expected):
+    e=prepare(client,create(client))
+    for test in ('cbc','ferritin'): e=act(client,e,test).json()
+    e=choose_path(client,e)
+    monkeypatch.setattr(main,'review_reasoning',lambda *args:verdict)
+    result=client.post('/encounters/'+e['id']+'/submit',json={**submission(e),'reviewWriting':True}).json()
+    assert result['evaluation']['score']==expected
+
+def test_writing_review_uses_only_returned_results(client,monkeypatch):
+    import httpx
+    from api import patient_model
+    monkeypatch.setenv('GROQ_API_KEY','mock-key')
+    e=act(client,create(client),'cbc').json()
+    def post(url,*,headers,json,timeout):
+        assert headers['Authorization']=='Bearer mock-key'
+        assert 'Hemoglobin' in json['messages'][1]['content']
+        assert 'Ferritin 7' not in str(json)
+        assert 'rubric' not in str(json)
+        return httpx.Response(200,json={'choices':[{'message':{'content':'{"verdict":"supported"}'}}]},request=httpx.Request('POST',url))
+    monkeypatch.setattr(patient_model.httpx,'post',post)
+    body=main.Submit(**submission(e))
+    assert patient_model.review_reasoning(CASE,e,body) is None
+    body.reviewWriting=True
+    assert patient_model.review_reasoning(CASE,e,body)=='supported'

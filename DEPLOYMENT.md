@@ -1,6 +1,6 @@
 # Walkable clinic preview
 
-This edition runs locally at http://127.0.0.1:5174 and uses a separate API process on port 8001. See README.md for the startup commands. Its SQLite database lives under this project's own data directory.
+This edition runs locally at http://127.0.0.1:5174 and uses a separate API process on port 8001. go look in the readme for startup commands.
 
 The walkable edition is live at https://clinicforge-production.up.railway.app. Railway runs one service with a persistent SQLite volume at /data. The existing Vercel app is a separate edition.
 
@@ -36,7 +36,6 @@ evidence log and assessment. Keep real patient information out of the simulator.
 
 The default local and keyless deployment uses authored rules. Set
 `CLINICFORGE_ENABLE_MODEL_ROUTER=1` only when intentionally testing the bundled
-local router. The Railway entrypoint skips that local inference process when
-Groq is configured. Compare `/api/capabilities` with `/api/ready` when checking
+local router. With both settings enabled, Groq handles questions first and local Qwen handles provider errors. Authored rules remain available if inference fails. Compare `/api/capabilities` with `/api/ready` when checking
 a release. Readiness confirms the API and database, while capabilities reports
 the configured dialogue path.

@@ -4,12 +4,12 @@ from pathlib import Path
 from fastapi import FastAPI,Request,HTTPException,Response
 from fastapi.responses import JSONResponse,StreamingResponse
 from fastapi.exceptions import RequestValidationError
-from .content import CASE,validate_content
+from .content import CASE,CASES,validate_content
 from .models import CreateEncounter,Chat,Action,Submit,PublicCase,Brief,EncounterState
-from .providers import FixtureEvaluator
-from .patient_model import GROQ_MODEL, model_url, patient_reply
+from .providers import FixtureEvaluator,FixturePatient
+from .patient_model import GROQ_MODEL, model_url, interview_reply, review_reasoning
 from .database import connect_database
-from . import accounts
+from . import accounts, gameplay, branches
 DB=os.getenv('DATABASE_PATH','data/clinicforge.sqlite3')
 DATABASE_URL=os.getenv('DATABASE_URL') or os.getenv('POSTGRES_URL')
 PUBLIC_HOST=(os.getenv('RAILWAY_PUBLIC_DOMAIN') or os.getenv('VERCEL_PROJECT_PRODUCTION_URL')
@@ -126,33 +126,35 @@ def replay(db,e,key):return db.execute('SELECT response FROM commands WHERE enco
 def record(db,e,key):
  save(db,e);db.execute('INSERT INTO commands VALUES (?,?,?)',(e['id'],key,json.dumps(e)))
 
-def card():return {k:CASE[k] for k in PublicCase.model_fields}
+def card(CASE):return {k:CASE[k] for k in PublicCase.model_fields}|{'version':gameplay.VERSION}
 @app.get('/health')
 def health():return {'status':'ok'}
 @app.get('/capabilities')
 def capabilities():
  model_enabled = bool(model_url())
  model = GROQ_MODEL if os.getenv('GROQ_API_KEY') else 'Qwen2.5-0.5B-Instruct'
- notice = (f'{model} identifies question topics. Alex’s answers and feedback use authored case facts.'
+ notice = (f'{model} identifies question topics. All four patients use authored replies with a rule-based fallback.'
            if model_enabled else 'Demo mode: deterministic patient responses and draft simulation feedback.')
  return {'mode':'fixture','text':True,'voice':False,'liveInference':model_enabled,'notice':notice}
 @app.get('/cases',response_model=list[PublicCase])
-def cases():return [card()]
+def cases():return [card(item) for item in CASES.values()]
 @app.get('/cases/{case_id}/brief',response_model=Brief)
 def brief(case_id:str):
- if case_id!=CASE['id']:raise HTTPException(404,'Case not found.')
- return {**card(),'opening':CASE['opening'],'actions':[{k:a[k] for k in ('id','kind','label')}|{'available':a['result'] is not None} for a in CASE['actions']],'diagnoses':CASE['diagnoses'],'plans':CASE['plans'],'medicationChoices':CASE['medicationChoices']}
+ CASE=CASES.get(case_id)
+ if not CASE:raise HTTPException(404,'Case not found.')
+ return {**card(CASE),'opening':CASE['opening'],'actions':[{k:a[k] for k in ('id','kind','label')}|{'available':a['result'] is not None} for a in CASE['actions']],'diagnoses':CASE['diagnoses'],**gameplay.public_options(CASE),'medicationChoices':CASE['medicationChoices']}
 @app.get('/encounters',response_model=list[EncounterState])
 def history(request:Request):
  with connect() as db:
   return [json.loads(r['state']) for r in db.execute('SELECT state FROM encounters WHERE owner=? ORDER BY rowid DESC LIMIT 30',(request.state.session,))]
 @app.post('/encounters',response_model=EncounterState)
 def create(body:CreateEncounter,request:Request):
- if body.caseId!=CASE['id']:raise HTTPException(404,'Case not found.')
+ CASE=CASES.get(body.caseId)
+ if not CASE:raise HTTPException(404,'Case not found.')
  with connect() as db:
   db.execute('BEGIN IMMEDIATE')
   if db.execute('SELECT COUNT(*) FROM encounters WHERE owner=?',(request.state.session,)).fetchone()[0]>=30:raise HTTPException(429,'Delete an old attempt before creating another.')
-  e={'id':uid(),'caseId':CASE['id'],'caseVersion':CASE['version'],'mode':body.mode,'status':'active','createdAt':now(),'submittedAt':None,'revision':0,'events':[],'evaluation':None}
+  e={'id':uid(),'caseId':CASE['id'],'caseVersion':gameplay.VERSION,'mode':body.mode,'status':'active','createdAt':now(),'submittedAt':None,'revision':0,'events':[],'evaluation':None}
   event(e,'encounter_started','system',{'text':CASE['opening']['complaint']})
   db.execute('INSERT INTO encounters VALUES (?,?,?)',(e['id'],request.state.session,json.dumps(e)))
   return e
@@ -175,7 +177,19 @@ def chat(eid:str,body:Chat,request:Request):
  history=[{'role':'user' if item['actor']=='learner' else 'assistant','content':item['payload']['text']}
           for item in e['events'] if item['type'] in ('learner_utterance_final','patient_utterance_final')]
  try:
-  text,facts,source=patient_reply(body.message,history)
+  focused=gameplay.follow_up(e,body.message) if e['caseVersion']==gameplay.VERSION else None
+  if focused:
+   text,facts=focused
+   source='case_rules'
+  elif e['caseVersion']==gameplay.VERSION and len(body.message.split())<3 and body.message.lower().strip(' ?.') not in ('any bleeding','how long','any allergies','any medications','any triggers','anything else','any pain','any wheezing'):
+   text,facts,source='Could you ask me one specific question at a time?',[],'case_rules'
+  else:
+   text,facts,source=interview_reply(CASES[e['caseId']], body.message,history)
+  if e['caseVersion']==gameplay.VERSION and len(facts)>1:
+   facts=facts[:1]
+   text=next(f['text'] for f in CASES[e['caseId']]['facts'] if f['id']==facts[0])
+  if not focused and e['caseVersion']==gameplay.VERSION:
+   text,facts=gameplay.refine_answer(e['caseId'],body.message,text,facts)
  except RuntimeError as exc:
   raise HTTPException(503,str(exc)) from exc
  with connect() as db:
@@ -194,36 +208,74 @@ def action(eid:str,body:Action,request:Request):
   if replay(db,e,'action:'+body.idempotencyKey):return e
   active(e)
   if body.expectedRevision!=e['revision']:raise HTTPException(409,'Encounter changed. Refresh and retry.')
+  CASE=CASES[e['caseId']]
+  if body.type=='decision':
+   branches.choose(e,body.actionId,event)
+   e['revision']+=1
+   record(db,e,'action:'+body.idempotencyKey)
+   return e
   a=next((a for a in CASE['actions'] if a['id']==body.actionId and a['kind']==body.type),None)
   if not a:raise HTTPException(422,'Unknown authored action.')
   if any(v['type']==body.type+'_requested' and v['payload'].get('itemId')==a['id'] for v in e['events']):return e
+  if body.impressionId is not None:
+   impression=next((d for d in CASE['diagnoses'] if d['id']==body.impressionId),None)
+   if e['mode']=='challenge' and body.impressionId=='alternative':
+    impression=gameplay.public_options(CASE)['challengeOption']
+   if not impression or body.type!='test' or not a['result'] or any(v['type']=='test_resulted' for v in e['events']):
+    raise HTTPException(422,'Record a first impression with the first available test only.')
+   event(e,'first_impression','learner',{'itemId':impression['id'],'text':'Before testing: '+impression['label']})
   req=event(e,body.type+'_requested','learner',{'itemId':a['id'],'text':a['label']})
   event(e,body.type+'_resulted' if a['result'] else body.type+'_unavailable','system',{'itemId':a['id'],'text':a['result'] or 'Unavailable: this result is not authored.','status':'resulted' if a['result'] else 'unavailable'},[req['id']])
+  gameplay.patient_update(e,event)
   e['revision']+=1;record(db,e,'action:'+body.idempotencyKey);return e
 @app.post('/encounters/{eid}/submit',response_model=EncounterState)
 def submit(eid:str,body:Submit,request:Request):
+ verdict=None
+ if body.reviewWriting:
+  # Never hold the SQLite writer lock across an inference call.
+  with connect() as db:
+   snapshot=load(db,eid,request)
+   if snapshot['status']=='completed':return snapshot
+   active(snapshot)
+   if snapshot['revision']!=body.expectedRevision:raise HTTPException(409,'Encounter changed. Refresh and retry.')
+   if snapshot['caseVersion']==gameplay.VERSION:gameplay.check_submission(snapshot,body)
+  verdict=review_reasoning(CASES[snapshot['caseId']],snapshot,body)
  with connect() as db:
   db.execute('BEGIN IMMEDIATE');e=load(db,eid,request)
   if replay(db,e,'submit:'+body.idempotencyKey) or e['status']=='completed':return e
   active(e)
   if body.expectedRevision!=e['revision']:raise HTTPException(409,'Encounter changed. Refresh and retry.')
+  CASE=CASES[e['caseId']]
   plan_ids={option['id'] for option in CASE['plans']}
   medication_ids={option['id'] for option in CASE['medicationChoices']}
   selected=set(body.planIds)
-  if body.diagnosisId not in {d['id'] for d in CASE['diagnoses']} or not selected <= (plan_ids | medication_ids) or not selected & plan_ids or len(selected)!=len(body.planIds) or not body.rationale.strip():
+  allowed={d['id'] for d in CASE['diagnoses']}
+  if e['mode']=='challenge':allowed.add('alternative')
+  if body.diagnosisId not in allowed or not selected <= (plan_ids | medication_ids) or not selected & plan_ids or len(selected)!=len(body.planIds) or not body.rationale.strip():
    raise HTTPException(422,'Select an authored diagnosis, unique plan actions, and rationale.')
   if len(selected & medication_ids)>1:
    raise HTTPException(422,'Select at most one simulated medication option.')
+  if 'dismiss' in selected and len(selected & plan_ids)>1:
+   raise HTTPException(422,'Choose either follow-up care or closure without review.')
+  if e['caseVersion']==gameplay.VERSION:
+   gameplay.check_submission(e,body)
+  elif CASE.get('explanation'):
+   recorded={item['type'] for item in e['events']}
+   if not {'fact_disclosed','examination_resulted','test_resulted'} <= recorded:
+    raise HTTPException(422,'Collect a history detail, an exam finding and a test result first.')
   e['status']='submitted';e['submittedAt']=now()
-  event(e,'diagnosis_submitted','learner',{'itemId':body.diagnosisId,'text':body.rationale})
-  plan_summary=[p['label'] for p in CASE['plans'] if p['id'] in selected]
+  event(e,'diagnosis_submitted','learner',{'itemId':body.diagnosisId,'text':body.rationale,'historyId':body.historyId,'testId':body.testId,'interpretationId':body.interpretationId,'writingReview':verdict,'reviewRequested':body.reviewWriting})
+  plan_summary=[gameplay.PLAN_LABELS[p['id']] for p in CASE['plans'] if p['id'] in selected]
   for option in CASE['medicationChoices']:
    if option['id'] in selected:
     plan_summary.append('Draft simulation medication choice: '+option['label'])
-  event(e,'plan_submitted','learner',{'planIds':body.planIds,'text':'; '.join(plan_summary)})
+  event(e,'plan_submitted','learner',{'planIds':body.planIds,'responseId':body.responseId,'text':'; '.join(plan_summary)})
   event(e,'encounter_submitted','learner',{})
   e['status']='grading'
   e['evaluation']=FixtureEvaluator().evaluate(e).model_dump()
+  if e['caseVersion']==gameplay.VERSION:
+   safety=next(r for r in e['evaluation']['criteria'] if r['criterionId']=='safety')
+   event(e,'supervisor_review','system',{'text':safety['explanation']})
   e['status']='completed';e['revision']+=1
   event(e,'evaluation_completed','system',{'text':'Draft fixture assessment completed.'})
   record(db,e,'submit:'+body.idempotencyKey);return e

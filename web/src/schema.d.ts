@@ -305,9 +305,11 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "test" | "examination";
+            type: "test" | "examination" | "decision";
             /** Actionid */
             actionId: string;
+            /** Impressionid */
+            impressionId?: string | null;
             /** Idempotencykey */
             idempotencyKey: string;
             /** Expectedrevision */
@@ -342,6 +344,9 @@ export interface components {
             reviewStatus: string;
             /** Learningobjectives */
             learningObjectives: string[];
+            /** Interpretations */
+            interpretations: components["schemas"]["Option"][];
+            challengeOption: components["schemas"]["Option"];
             /** Opening */
             opening: {
                 [key: string]: unknown;
@@ -369,9 +374,9 @@ export interface components {
             /**
              * Mode
              * @default practice
-             * @constant
+             * @enum {string}
              */
-            mode: "practice";
+            mode: "practice" | "independent" | "challenge";
         };
         /** Credentials */
         Credentials: {
@@ -518,6 +523,19 @@ export interface components {
         };
         /** Submit */
         Submit: {
+            /**
+             * Reviewwriting
+             * @default false
+             */
+            reviewWriting: boolean;
+            /** Historyid */
+            historyId?: string | null;
+            /** Testid */
+            testId?: string | null;
+            /** Interpretationid */
+            interpretationId?: string | null;
+            /** Responseid */
+            responseId?: string | null;
             /** Diagnosisid */
             diagnosisId: string;
             /** Rationale */

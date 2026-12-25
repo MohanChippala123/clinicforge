@@ -4,16 +4,22 @@ class StrictModel(BaseModel):
  model_config=ConfigDict(extra='forbid')
 class CreateEncounter(StrictModel):
  caseId: str
- mode: Literal['practice']='practice'
+ mode: Literal['practice','independent','challenge']='practice'
 class Chat(StrictModel):
  message: str=Field(min_length=1,max_length=2000)
  clientMessageId: str=Field(min_length=1,max_length=100)
 class Action(StrictModel):
- type: Literal['test','examination']
+ type: Literal['test','examination','decision']
  actionId: str
+ impressionId: str|None=None
  idempotencyKey: str=Field(min_length=1,max_length=100)
  expectedRevision: int
 class Submit(StrictModel):
+ reviewWriting: bool=False
+ historyId: str|None=None
+ testId: str|None=None
+ interpretationId: str|None=None
+ responseId: str|None=None
  diagnosisId: str
  rationale: str=Field(min_length=1,max_length=2000)
  planIds: list[str]=Field(min_length=1,max_length=10)
@@ -71,6 +77,8 @@ class Option(BaseModel):
  id: str
  label: str
 class Brief(PublicCase):
+ interpretations: list[Option]
+ challengeOption: Option
  opening: dict[str,Any]
  actions: list[ActionOption]
  diagnoses: list[Option]

@@ -59,7 +59,15 @@ CASE = {
   {'id':'communication','label':'Communication quality','domain':'Communication','weight':1,'event':None,'match':None}
  ]
 }
+from .scenarios import CASES as additional_cases
+
+CASES = {item['id']:item for item in [CASE,*additional_cases]}
+
 def validate_content():
+ assert len(CASES)==len(additional_cases)+1
+ for item in [CASE,*additional_cases]: validate_case(item)
+
+def validate_case(CASE):
  assert CASE['expected'] in {d['id'] for d in CASE['diagnoses']}
  for field in ['facts','actions','diagnoses','plans','medicationChoices','rubric']:
   ids=[v['id'] for v in CASE[field]]

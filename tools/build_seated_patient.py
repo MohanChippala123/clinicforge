@@ -80,4 +80,4 @@ for frame in range(1, 146, 6):
 rig.animation_data.action.name = "Seated idle"
 scene.frame_set(1)
 print("Seated hip height:", (rig.matrix_world @ rig.pose.bones["Hips"].head).z)
-bpy.ops.export_scene.gltf(filepath=output, export_format="GLB", export_animations=True)
+bpy.ops.export_scene.gltf(filepath=output, export_format="GLB", export_animations=True, export_animation_mode="ACTIVE_ACTIONS")

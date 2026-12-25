@@ -31,3 +31,36 @@ export function refinePatient(root: T.Object3D): void {
   material.normalScale.multiplyScalar(.72);
   material.needsUpdate = true;
 }
+
+// Edit the idle clip once, in the chair's coordinate frame. The same rig
+// names are shared across scans but the wrist orientation and reach differ.
+export function fitSeatedPose(root:T.Object3D,clip:T.AnimationClip,patient:string) {
+  root.updateWorldMatrix(true,true);
+  const dev=patient==='Dev Shah';
+  const sam=patient==='Sam Rivera';
+  const jordan=patient==='Jordan Ellis';
+  const frame=root.getObjectByName('Armature')?.parent;
+  if(!frame)return;
+  const chair=frame.getWorldQuaternion(new T.Quaternion());
+  const adjust=(name:string,axis:T.Vector3,angle:number)=>{
+    const bone=root.getObjectByName(name);
+    const track=clip.tracks.find(t=>t.name===name+'.quaternion');
+    if(!bone?.parent || !track)return;
+    const local=axis.applyQuaternion(chair).applyQuaternion(bone.parent.getWorldQuaternion(new T.Quaternion()).invert()).normalize();
+    const rotation=new T.Quaternion().setFromAxisAngle(local,angle);
+    const q=new T.Quaternion();
+    for(let i=0;i<track.values.length;i+=4)
+      q.fromArray(track.values,i).premultiply(rotation).normalize().toArray(track.values,i);
+  };
+  for(const [side,sign] of [['Left',1],['Right',-1]] as const){
+    const bend=dev ? .31 : sam ? .075 : jordan ? .17 : .12;
+    adjust(side+'ForeArm',new T.Vector3(1,0,0),bend+(sign===1?.025:0));
+    adjust(side+'ForeArm',new T.Vector3(0,1,0),-sign*(dev ? .12 : .06));
+    if(dev) {
+      adjust(side+'Hand',new T.Vector3(-sign*.455,-.24,1),-sign*2.58);
+      adjust(side+'Hand',new T.Vector3(1,0,0),-.36);
+    }
+    else adjust(side+'Hand',new T.Vector3(1,0,0),-.17);
+  }
+  clip.resetDuration();
+}

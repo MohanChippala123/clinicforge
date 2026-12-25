@@ -20,7 +20,7 @@ def hosted_client(tmp_path, monkeypatch):
         yield client
 
 
-def test_mounted_api_and_frontend_share_origin_and_secure_owner_cookie(hosted_client):
+def test_mounted_api_and_frontend_share_origin_and_secure_owner_cookie(hosted_client,prepare_alex):
     assert hosted_client.get('/').status_code == 200
     assert 'ClinicForge' in hosted_client.get('/').text
     health = hosted_client.get('/api/health')
@@ -34,7 +34,8 @@ def test_mounted_api_and_frontend_share_origin_and_secure_owner_cookie(hosted_cl
     action = hosted_client.post(f"/api/encounters/{e['id']}/actions", json={'type': 'test', 'actionId': 'cbc', 'idempotencyKey': 'hosted-test', 'expectedRevision': 0})
     assert action.status_code == 200
     e = action.json()
-    submit = hosted_client.post(f"/api/encounters/{e['id']}/submit", json={'diagnosisId': 'uncertain', 'rationale': 'Needs further assessment', 'planIds': ['followup'], 'idempotencyKey': 'hosted-submit', 'expectedRevision': e['revision']})
+    evidence=prepare_alex(hosted_client,e,'/api')
+    submit = hosted_client.post(f"/api/encounters/{e['id']}/submit", json={'diagnosisId': 'uncertain', 'rationale': 'Needs further assessment', 'planIds': ['followup'], 'idempotencyKey': 'hosted-submit', 'expectedRevision': e['revision'], **evidence})
     assert submit.status_code == 200 and submit.json()['status'] == 'completed'
     assert hosted_client.get(f"/api/encounters/{e['id']}/evaluation").json()['evaluation']
     assert hosted_client.delete(f"/api/encounters/{e['id']}").status_code == 200

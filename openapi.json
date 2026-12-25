@@ -625,13 +625,25 @@
             "type": "string",
             "enum": [
               "test",
-              "examination"
+              "examination",
+              "decision"
             ],
             "title": "Type"
           },
           "actionId": {
             "type": "string",
             "title": "Actionid"
+          },
+          "impressionId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Impressionid"
           },
           "idempotencyKey": {
             "type": "string",
@@ -719,6 +731,16 @@
             "type": "array",
             "title": "Learningobjectives"
           },
+          "interpretations": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "type": "array",
+            "title": "Interpretations"
+          },
+          "challengeOption": {
+            "$ref": "#/components/schemas/Option"
+          },
           "opening": {
             "additionalProperties": true,
             "type": "object",
@@ -763,6 +785,8 @@
           "estimatedMinutes",
           "reviewStatus",
           "learningObjectives",
+          "interpretations",
+          "challengeOption",
           "opening",
           "actions",
           "diagnoses",
@@ -802,7 +826,11 @@
           },
           "mode": {
             "type": "string",
-            "const": "practice",
+            "enum": [
+              "practice",
+              "independent",
+              "challenge"
+            ],
             "title": "Mode",
             "default": "practice"
           }
@@ -1212,6 +1240,55 @@
       },
       "Submit": {
         "properties": {
+          "reviewWriting": {
+            "type": "boolean",
+            "title": "Reviewwriting",
+            "default": false
+          },
+          "historyId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Historyid"
+          },
+          "testId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Testid"
+          },
+          "interpretationId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interpretationid"
+          },
+          "responseId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responseid"
+          },
           "diagnosisId": {
             "type": "string",
             "title": "Diagnosisid"

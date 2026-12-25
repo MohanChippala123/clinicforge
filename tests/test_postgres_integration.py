@@ -35,12 +35,13 @@ def pg_client(monkeypatch):
             db.execute('DELETE FROM sessions WHERE id=?', (session,))
 
 
-def test_real_postgres_persisted_encounter_and_evaluation(pg_client):
+def test_real_postgres_persisted_encounter_and_evaluation(pg_client,prepare_alex):
     e = pg_client.post('/encounters', json={'caseId': CASE['id']}).json()
     result = pg_client.post(f"/encounters/{e['id']}/actions", json={'type': 'test', 'actionId': 'cbc', 'idempotencyKey': 'pg-cbc', 'expectedRevision': 0})
     assert result.status_code == 200
     e = result.json()
-    result = pg_client.post(f"/encounters/{e['id']}/submit", json={'diagnosisId': 'uncertain', 'rationale': 'Further assessment needed.', 'planIds': ['followup'], 'idempotencyKey': 'pg-submit', 'expectedRevision': e['revision']})
+    evidence=prepare_alex(pg_client,e,'')
+    result = pg_client.post(f"/encounters/{e['id']}/submit", json={'diagnosisId': 'uncertain', 'rationale': 'Further assessment needed.', 'planIds': ['followup'], 'idempotencyKey': 'pg-submit', 'expectedRevision': e['revision'], **evidence})
     assert result.status_code == 200
     completed = result.json()
     assert completed['status'] == 'completed'
