@@ -285,3 +285,63 @@
 .studio .case-decision {margin:12px 0 20px;padding:16px;border-inline-start:3px solid #366b60;background:#edf4ef;color:#193a32}
 .studio .case-decision p {margin:8px 0;line-height:1.45}
 .studio .case-decision button {display:block;text-align:left;width:100%;margin-top:8px;white-space:normal;height:auto;padding:10px 12px}
+
+/* Clinic floor: one route cue, with navigation outside the 3D surface. */
+.studio.is-live .walk-clinic:has(.clinic-guide):not(:fullscreen,.walk-expanded) {
+  grid-template-columns:auto minmax(0,1fr); border-radius:12px; border:1px solid #26483f;
+}
+.studio .walk-clinic .walk-header {padding:10px 16px;background:#12352f}
+.studio .walk-header .room-title h2 {display:flex;align-items:center;gap:7px;letter-spacing:-.02em;font-size:17px}
+.studio .room-title h2::before {display:none}
+.studio .room-title h2 svg {color:#a2e6ca;flex:none}
+.studio .walk-header .room-title p {margin:3px 0 0 26px;font-size:12px;color:#c4d6cf}
+.studio .walk-header-actions>.walk-fullscreen {display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 12px;border-radius:9px;background:#ffffff0c;border:1px solid #ffffff35}
+.studio .walk-header-actions>.walk-fullscreen:hover {background:#ffffff20}
+.studio .walk-clinic .simulation-checklist li {display:flex;align-items:center;gap:6px;color:#c0d2cc;border:0;padding:6px 9px;font-size:13px;white-space:nowrap}
+.studio .walk-clinic .simulation-checklist li span:first-child {display:inline-grid;place-items:center;width:21px;height:21px;border-radius:50%;font:600 12px/1 system-ui;border:1px solid #73928a;color:#d7e6df}
+.studio .walk-clinic .simulation-checklist :is(.done,.up-next) {color:white}
+.studio .walk-clinic .simulation-checklist li.up-next span:first-child {background:#b5f4d6;color:#10392e;border-color:transparent}
+.studio .walk-clinic .simulation-checklist li.done span:first-child {color:#a7f1ca;border-color:currentColor}
+.studio .walk-clinic .walk-minimap {width:128px;right:14px;top:14px;background:#102c29ed;box-shadow:0 3px 12px #13211d33;border:1px solid #ffffff50;border-radius:13px}
+.studio .walk-minimap-plan {inset:8px;gap:3px;grid-template-columns:1fr .4fr 1fr}
+.studio .walk-minimap-plan>span {background:#ffffff12;border:1px solid #ffffff28;border-radius:5px;color:#edf6ef;font:500 11px/1.1 system-ui;align-items:start;padding-top:6px}
+.studio .walk-minimap-plan>span:nth-child(n+3) {align-items:end;padding:0 0 6px}
+.studio .walk-minimap-plan>.walk-minimap-passage {background:transparent;border:0}
+.studio .walk-minimap-plan>.here:not(.walk-minimap-passage) {background:#38665e}
+.studio .walk-minimap-plan[data-next=lab]>span:first-child,.studio .walk-minimap-plan[data-next=plan]>span:nth-child(2),.studio .walk-minimap-plan[data-next=consult]>span:nth-child(3),.studio .walk-minimap-plan[data-next=exam]>span:nth-child(4) {color:#113b31;background:#adedd4;font-weight:700}
+.studio .walk-minimap-player {background:#ffbb50;filter:drop-shadow(0 1px 2px #071915)}
+.studio .walk-clinic .walk-prompt {display:flex;align-items:center;gap:10px;background:#102c29f5;border:1px solid #ffffff42;padding:10px 15px;border-radius:12px;bottom:18px;box-shadow:0 3px 12px #0002;color:white;font-size:15px;line-height:1.35}
+.studio .walk-prompt strong {font-weight:600;color:#aff1d3;border-right:1px solid #ffffff52;padding-right:10px}
+.studio .walk-clinic .clinic-guide:not([open]) {grid-column:1;grid-row:3}
+.studio .walk-clinic .clinic-guide:not([open]) summary {font-size:14px;min-height:44px;align-content:center}
+.studio .walk-clinic .walk-controls:not([hidden]) {grid-column:2;grid-row:3;justify-content:flex-end;padding:8px 12px;align-items:center}
+.studio .walk-clinic .clinic-guide[open]~.walk-controls {grid-column:1/-1;grid-row:4}
+.studio .walk-clinic .walk-controls button {border-radius:8px;width:44px}
+.studio .walk-clinic .walk-controls button.primary {width:auto;margin-left:4px;padding:0 14px}
+.studio .walk-clinic .simulation-stage {grid-row:2}
+@media(min-width:960px){.studio.is-live {--viewport-height:clamp(310px,calc(100dvh - 288px),950px)}}
+@media(max-width:959px){
+ .studio .walk-clinic:has(.clinic-guide) .simulation-stage {grid-row:3}
+ .studio .walk-clinic .clinic-guide:not([open]),.studio .walk-clinic .walk-controls:not([hidden]),.studio .walk-clinic .clinic-guide[open] {grid-row:4}
+ .studio .walk-clinic .clinic-guide[open]~.walk-controls {grid-row:5}
+ .studio .walk-clinic .simulation-checklist {display:flex;justify-content:space-between;padding:0 10px 7px}
+ .studio .walk-clinic .simulation-checklist li {padding:3px 0;gap:3px;font-size:clamp(10px,2.9vw,13px)}
+ .studio .walk-clinic .simulation-checklist li span:first-child {width:16px;height:16px;font-size:10px}
+}
+@media(max-width:620px){
+ .studio .walk-header .room-title p {margin-left:0}
+ .studio .walk-clinic .walk-header {padding:7px 10px}
+ .studio .walk-clinic .walk-minimap {right:8px;top:8px;width:116px}
+ .studio .walk-clinic .walk-prompt {font-size:14px;bottom:12px;text-align:left;padding:9px 12px}
+ .studio .walk-clinic .clinic-guide:not([open]) {grid-column:1/-1;justify-self:start;padding:0 12px}
+ .studio .walk-clinic .walk-controls:not([hidden]) {grid-column:1/-1;grid-row:5;justify-content:space-between;padding:0 10px max(8px,env(safe-area-inset-bottom));gap:4px}
+ .studio .walk-clinic .walk-controls button.primary {width:100%;margin:4px 0 0}
+ .studio .walk-clinic .walk-controls:not([hidden]) {flex-wrap:wrap}
+}
+.studio .walk-clinic .simulation-stage.has-tool .walk-prompt {display:none}
+.studio .walk-clinic:is(:fullscreen,.walk-expanded) .clinic-guide[open] {max-height:35dvh;overflow:auto}
+@media(max-width:350px){
+ .studio .walk-clinic .walk-controls:not([hidden]) {padding-inline:6px}
+ .studio .walk-clinic :is(.walk-move,.walk-look) {gap:2px}
+ .studio .walk-clinic .simulation-checklist li {font-size:10px}
+}

@@ -1284,18 +1284,26 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     onBlur:()=>keys.current.delete(key),
   });
 
+  const destination = !guided ? undefined : !progress.interview ? 'consult' : !progress.exam ? 'exam' : !progress.tests ? 'lab' : !progress.plan ? 'plan' : undefined;
+  const roomHint = destination && {
+    consult:'Meet '+patient.split(' ')[0]+' in Consultation',
+    exam:'Collect a finding in the Examination Bay',
+    lab:'Review a result in the Diagnostics Lab',
+    plan:'Write your assessment in Care Planning'
+  }[destination];
   const locationName = location === 'corridor' ? 'Corridor' : clinicRooms.find(room => room.id === location)?.name;
   return <section ref={shell} className={'walk-clinic' + (expanded ? ' walk-expanded' : '')} aria-label="Walkable clinic">
-    <header className="walk-header"><div><h2>{locationName} <span className="walk-patient-title">· {patient}</span></h2>{failed ? <p>Choose a clinical station below.</p> : <p><span className="walk-keyboard-hint">WASD to walk · Drag to look</span><span className="walk-touch-hint">Hold to walk · Swipe to look</span></p>}</div>
+    <header className="walk-header"><div className="room-title"><h2><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg>{locationName} <span className="walk-patient-title">· {patient}</span></h2>{failed ? <p>Choose a clinical station below.</p> : <p><span className="walk-keyboard-hint">WASD to walk · Drag to look</span><span className="walk-touch-hint">Hold to walk · Swipe to look</span></p>}</div>
       <div className="walk-header-actions">
       {!failed && <ClinicSettings value={prefs} change={changePrefs} saved={saved} clearKeys={()=>keys.current.clear()}/>}
       {!failed && <button type="button" className="walk-fullscreen" onClick={() => void toggleFullscreen()}>
-        {fullScreen || expanded ? 'Exit fullscreen' : 'Fullscreen'}
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round"><path d={fullScreen||expanded?'M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6':'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6'}/></svg>
+        <span className="sr-only">{fullScreen || expanded ? 'Exit fullscreen' : 'Fullscreen'}</span>
       </button>}</div>
     </header>
     <ul className="simulation-checklist" aria-label="Visit progress">
-      {([['interview','Interview'],['exam','Examination'],['tests','Tests'],['plan','Assessment']] as const).map(([id,label])=>
-        <li key={id} className={progress[id]?'done':''}><span aria-hidden="true">{progress[id]?'✓':'○'}</span> {label}<span className="sr-only">{progress[id]?' recorded':' not recorded'}</span></li>)}
+      {([['interview','Interview'],['exam','Examination'],['tests','Tests'],['plan','Assessment']] as const).map(([id,label],i)=>
+        <li key={id} className={progress[id]?'done':destination===['consult','exam','lab','plan'][i]?'up-next':''}><span aria-hidden="true">{progress[id]?'✓':i+1}</span> {label}<span className="sr-only">{progress[id]?' recorded':' not recorded'}</span></li>)}
     </ul>
     {!toolOpen && <details className="clinic-guide">
       <summary>Room guide</summary>
@@ -1303,21 +1311,13 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
         : 'Walk to a station and click or tap its monitor. You can also press E nearby.'}</p>
       <ol>{clinicRooms.map(room => <li key={room.id}><strong>{room.name}</strong><p>{room.guidance}</p></li>)}</ol>
     </details>}
-    {guided && !toolOpen && <p className="clinic-guided-step">
-      {location === 'corridor'
-        ? (!progress.interview ? 'Ask ' + patient.split(' ')[0] + ' about timing and a second history topic in Consultation.'
-          : !progress.exam ? 'Next, visit the Examination Bay to collect a finding.'
-          : !progress.tests ? 'Next, visit the Diagnostics Lab to review a test result.'
-          : 'Visit the Care Planning Office to put your findings together.')
-        : clinicRooms.find(room => room.id === location)?.task}
-    </p>}
     <div className={'simulation-stage'+(toolOpen?' has-tool':'')+(failed?' is-fallback':'')}>
     {failed ? <div className="simulation-fallback"><p role="status">The 3D view is unavailable on this device.</p>
       {clinicRooms.map(room=><button className="walk-fullscreen" key={room.id} onClick={()=>activate.current(room.id)}>{room.name}</button>)}
     </div> : <>
       <div className="walk-screen" inert={toolOpen}><div className="walk-viewport" ref={viewport}/><div style={{display:prefs.reticle?undefined:"none"}} className="walk-reticle" aria-hidden="true">+</div>
         <div style={{display:prefs.map?undefined:"none"}} className="walk-minimap" role="img" aria-label={'Clinic minimap. Current location: '+locationName}>
-          <div className="walk-minimap-plan" aria-hidden="true">
+          <div className="walk-minimap-plan" data-next={destination} aria-hidden="true">
             <span className={location==='lab'?'here':''} title="Diagnostics Lab">Lab</span>
             <span className={location==='plan'?'here':''} title="Care Planning Office">Plan</span>
             <span className={location==='consult'?'here':''} title="Consultation Suite">Consult</span>
@@ -1326,7 +1326,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
           </div>
           <span className="walk-minimap-player" ref={playerMarker} aria-hidden="true"/>
         </div>
-        <div className="walk-prompt" aria-live="polite">{!sceneReady ? 'Loading the clinic…' : target ? <><span className="walk-keyboard-hint">{target.id==='consult' ? 'Select '+patient.split(' ')[0]+' or press E to interview' : 'Press E to open '+target.name}</span><span className="walk-touch-hint">{target.id==='consult' ? 'Tap '+patient.split(' ')[0]+' to interview' : 'Use the station button below'}</span></> : 'Approach a monitor in any room.'}</div>
+        <div className="walk-prompt" aria-live="polite">{!sceneReady ? 'Loading the clinic…' : target ? <><span className="walk-keyboard-hint">{target.id==='consult' ? 'Select '+patient.split(' ')[0]+' or press E to interview' : 'Press E to open '+target.name}</span><span className="walk-touch-hint">{target.id==='consult' ? 'Tap '+patient.split(' ')[0]+' to interview' : 'Use the station button below'}</span></> : guided && location==='corridor' && roomHint ? <><strong>Next</strong>{roomHint}</> : guided && location!=='corridor' ? (location==='consult' ? 'Ask '+patient.split(' ')[0]+' when symptoms started and how they affect daily life.' : clinicRooms.find(room=>room.id===location)?.task) : 'Approach a monitor in any room.'}</div>
       </div>
     </>}
     {toolOpen && <div className="terminal-view">
@@ -1362,7 +1362,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
           <button type="button" aria-label="Turn left" {...hold('arrowleft')}>↶</button>
           <button type="button" aria-label="Turn right" {...hold('arrowright')}>↷</button>
         </div>
-        <button type="button" className="primary" disabled={!target} onClick={()=>target&&activate.current(target.id)}>{target?.id==='consult'?'Interview':'Use monitor'}</button>
+        {target && <button type="button" className="primary" onClick={()=>activate.current(target.id)}>{target?.id==='consult'?'Interview':'Use monitor'}</button>}
       </div>}
   </section>;
 }
