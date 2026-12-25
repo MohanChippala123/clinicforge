@@ -26,10 +26,10 @@ FOLLOW_UPS = {
 # authored fact and its identifier, so the event log remains auditable.
 TOPICS = [
     ('redflags', r'\b(?:black|tarry)\s+(?:stools?|poo|poop|bowel movements?)\b|\b(?:stools?|poo|poop|bowel movements?) (?:been|are|were) (?:black|tarry)\b|\b(?:faint(?:ed|ing)?|pass(?:ed|ing)? out|black(?:ed|ing)? out|los(?:e|t|ing) consciousness|chest pain)\b'),
-    ('bleeding', r'\b(?:rectal bleeding|blood (?:in|on|with|when passing) (?:your |the |my )?(?:stools?|poo|poop|bowel movements?)|bleed(?:ing)? (?:from|out of) (?:your |the )?(?:bottom|rectum)|(?:red|blood) (?:on|when you use) (?:the |your )?toilet paper|blood loss)\b'),
+    ('bleeding', r'\b(?:are you bleeding|blood when (?:you )?(?:poop|wipe|wiping)|blood (?:after|on) wiping)\b|\b(?:rectal bleeding|blood (?:in|on|with|when passing) (?:your |the |my )?(?:stools?|poo|poop|bowel movements?)|bleed(?:ing)? (?:from|out of) (?:your |the )?(?:bottom|rectum)|(?:red|blood) (?:on|when you use) (?:the |your )?toilet paper|blood loss)\b'),
     ('timeline', r'\b(?:when did|how long|when (?:did|has)|start(?:ed)?|began|first notice|onset|timeline)\b.*\b(?:tired|fatigue|symptom|energy|this|it)\w*|\b(?:tired|fatigue|symptom|energy)\w*.*\b(?:start|began|begin|long|since)\w*'),
-    ('impact', r'\b(?:stairs|exercise|exertion|activities|activity|work|shift|daily life|day.to.day|usual routine)\b'),
-    ('medications', r'\b(?:medic\w*|drugs?|supplements?|allerg\w*|prescriptions?)\b'),
+    ('impact', r'\baffect(?:ing|s|ed)? (?:your )?(?:daily )?life\b|\b(?:stairs|exercise|exertion|activities|activity|work|shift|daily life|day.to.day|usual routine)\b'),
+    ('medications', r'\b(?:medic\w*|pills?|drugs?|supplements?|allerg\w*|prescriptions?)\b'),
     ('diet', r'\b(?:diet|eat(?:ing)?|food|appetite|meals?|hungry|hungrier)\b'),
     ('concern', r'\b(?:worr\w*|concern\w*|hoping|feel about|most on your mind)\b'),
 ]

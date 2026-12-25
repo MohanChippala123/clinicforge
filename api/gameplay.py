@@ -108,6 +108,9 @@ def assess(case,e,rows):
     verdict=diag.get('writingReview')
     if verdict in ('supported','contradiction','unexplained'):
         reasoned=correct and linked and verdict=='supported'
+    if case['id']=='energy-02' and e['mode']=='challenge':
+        # A generic writing review cannot waive the final lesson's paired result.
+        reasoned=reasoned and supports_finding(case['id'],text,paired=True)
     unsafe='dismiss' in selected or 'medication-thyroid-hormone' in selected or ('medication-oral-iron' in selected and not correct)
     handoff=next((v['payload'] for v in events if v['type']=='decision_closed'),None)
     if handoff and not handoff['resolved']:unsafe=True
@@ -125,6 +128,8 @@ def assess(case,e,rows):
         elif row['domain']=='Plan' and (not correct or unsafe):
             row.update(verdict='missed',explanation='The plan must agree with the assessment and address safety.')
     writing=next(row for row in rows if row['criterionId']=='reasoning')
+    if case['id']=='energy-02' and e['mode']=='challenge' and not reasoned:
+        writing['explanation']+=' Explain both the TSH and free T4 directions and how they distinguish your diagnosis from the alternative.'
     if verdict in ('contradiction','unexplained'):
         writing['explanation']=('Your explanation conflicts with a result or final diagnosis. ' if verdict=='contradiction' else 'Your explanation did not connect a symptom and a measured change to the diagnosis. ')+tip
     if diag.get('reviewRequested'):
@@ -170,11 +175,16 @@ DIRECTIONS = {
  'energy-02': (r'tsh',r'elevated|high|raised|increased|16\.2',r'low|normal|decreased',r'hypothyroid\w*|underactive thyroid'),
 }
 
-def supports_finding(key,text):
+def supports_finding(key,text,*,paired=False):
     marker,expected,opposite,diagnosis=DIRECTIONS[key]
     text=re.sub(r'[-–—]',' ',text.lower().replace('’',"'"))
     text=re.sub(r'\b(?:above|higher than) (?:the )?(?:reference|normal)(?: range| interval| limit)?','high',text)
     text=re.sub(r'\b(?:below|lower than) (?:the )?(?:reference|normal)(?: range| interval| limit)?','low',text)
+    if key=='energy-02':
+        text=re.sub(r'\b(?:not|rather than|instead of|against|rules? out|ruled out) central hypothyroidism\b','',text)
+        text=re.sub(r'\bcentral hypothyroidism (?:is |seems )?(?:unlikely|ruled out|less likely)\b','',text)
+        if re.search(r'\bcentral hypothyroidism\b',text):
+            return False
     # A list of evidence terms is not an inference. Look for an explicit
     # relationship, and check a stated final conclusion independently.
     if not re.search(r'\b(?:because|support\w*|suggest\w*|consistent with|fits?|therefore|indicat\w*|points? to|explain\w*|makes?|given|due to|likely|favo[u]?rs?|so|implies|based on|compatible with|leads? to)\b', text):
@@ -192,6 +202,10 @@ def supports_finding(key,text):
         return False
     if near(opposite,marker) or near(marker,opposite):
         return False
+    if key=='energy-02' and paired:
+        low=r'low|reduced|decreased|depressed|below|0\.5'
+        if not (near('t4',low) or near(low,'t4')):
+            return False
     if key=='energy-02' and (near('high|normal|raised|elevated','t4') or near('t4','normal|high|elevated')):
         return False
     return bool(near(marker,expected) or near(expected,marker) or
@@ -206,7 +220,6 @@ DETAILS = {
   (r'trigger|exercise|training|running|bring it on|cold air','Running and breathing cold air seem to bring it on.'),
  ],
  'sleep-01': [
-  (r'burn|pain.*urin','It doesn’t burn when I go.'),
   (r'thirst|drink|water','I feel thirsty all the time, even after I drink.'),
   (r'urin|bathroom|pee','I pass a lot each time, even during the day.'),
  ],
@@ -223,6 +236,21 @@ def follow_up(e,question):
         return None
     case=e['caseId']
     previous=next((v['payload']['itemId'] for v in reversed(e['events']) if v['type']=='fact_disclosed'),None)
+    if case=='energy-02':
+        if re.search(r'\b(?:hair|weight|gain)\b',q) and not re.search(r'\b(?:skin|cold|bowel|constipat\w*)\b',q):
+            return 'I’m not sure I can say if that has changed.',[]
+        if q in ('skin','cold','dry skin','constipation','bowels'):
+            q='any '+q
+    if case=='breathing-01':
+        if re.search(r'\b(?:wake\w*|night\w*|asleep)\b',q) and re.search(r'\b(?:cough\w*|you|it|symptoms?)\b',q):
+            return 'Sometimes the cough wakes me up at night.',[]
+        if re.search(r'\bhow (?:often|frequently)\b.*\b(?:cough\w*|wheez\w*)\b',q):
+            return 'It comes and goes. I feel fine between episodes.',[]
+    if case=='sleep-01':
+        if re.search(r'\b(?:pee\w*|urin\w*|bathroom)\b',q) and re.search(r'\b(?:burn\w*|pain\w*|hurt\w*|sting\w*)\b',q):
+            return 'It doesn’t burn when I go.', ['urinary_discomfort']
+        if re.search(r'\b(?:coffee|tea|caffeine|alcohol|soda|weight)\b',q) and not re.search(r'\bthirst\w*',q):
+            return 'I’m not sure about that. What else would you like to know?',[]
     if q in ('how often','how frequently','how often does that happen'):
         if previous=='bleeding':
             return 'It only happens once in a while.',[]

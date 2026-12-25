@@ -1,4 +1,4 @@
-import {courseState,lessons} from './course';
+import {courseState,lessons,lessonGoals,courseGaps} from './course';
 import {VisitGuide,ActionHelp} from './VisitGuide';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -59,6 +59,8 @@ function App() {
   const [view, setView] = useState<'library' | 'history' | 'encounter' | 'account'>(() => window.location.hash === '#signup' ? 'account' : 'library');
   const [course,setCourse]=useState(true);
   const {records,unlocked}=courseState(attempts);
+  const reviewedLesson=lessons.find(l=>l.id===encounter?.caseId);
+  const gaps=reviewedLesson && encounter?.status==='completed'?courseGaps(reviewedLesson,encounter):[];
   const currentIndex=records.findIndex(r=>r.id===selectedId);
   const lessonIndex=currentIndex>=0 && currentIndex<=unlocked?currentIndex:Math.min(unlocked,records.length-1);
   const lesson=records[lessonIndex];
@@ -273,7 +275,7 @@ function App() {
     const reply=patientReplies.find(r=>fact.sourceEventIds?.includes(r.id));
     if(reply) {
       const topic=String(fact.payload.itemId);
-      const labels:Record<string,string>={timeline:'Timing',impact:'Daily life',bleeding:'Bleeding',medications:'Medicines',meds:'Medicines',diet:'Diet',redflags:'Other symptoms',pattern:'Symptom pattern',lead:'Initial clue',concern:'Concern',background:'Background'};
+      const labels:Record<string,string>={urinary_discomfort:'Urinary discomfort',timeline:'Timing',impact:'Daily life',bleeding:'Bleeding',medications:'Medicines',meds:'Medicines',diet:'Diet',redflags:'Other symptoms',pattern:'Symptom pattern',lead:'Initial clue',concern:'Concern',background:'Background'};
       const paired=encounter?.events.some(other=>other!==fact && other.type==='fact_disclosed' && other.sourceEventIds?.includes(reply.id));
       topics.set(topic,(paired?(labels[topic]??topic)+' — ':'')+eventText(reply));
     }
@@ -302,13 +304,27 @@ function App() {
   };
   const missing = [!progress.interview && (modern?'two different history details':'a history detail'), !progress.exam && 'an exam finding', !progress.tests && 'a test result'].filter(Boolean);
   const needsEvidence = (modern || brief?.id !== 'fatigue-01') && missing.length > 0;
-  const nextRoom=!progress.interview?'Consultation':!progress.exam?'Examination':!progress.tests?'Diagnostics':'Care Planning';
+  // Coaching can recommend more evidence than the minimum needed to submit.
+  const alex=brief?.id==='fatigue-01';
+  const jordan=brief?.id==='breathing-01';
+  const hasOrder=(id:string)=>testOrders.some(t=>t.payload.itemId===id);
+  const interviewTip=!topics.has('timeline')?'Choose Onset to ask when this started.':
+    alex&&!topics.has('bleeding')?'Ask about bleeding. It can help explain why someone feels tired.':
+    jordan&&!topics.has('pattern')?(topics.has('lead')?'Follow up on activity. Ask what triggers the cough.':'Ask about other symptoms, then follow up on what brings them on.'):'';
+  const labTip=alex?(!hasOrder('cbc')?'Request a complete blood count to check oxygen-carrying capacity and red cell size.':
+    !hasOrder('ferritin')?'The blood count shows small red cells. Request serum ferritin to check iron reserves.':''):
+    jordan&&!hasOrder('spirometry')?'Look for the test that compares airflow before and after medicine.':'';
+  const examTip=jordan&&!findings.some(t=>t.payload.itemId==='chest')?'Listen to the lungs. Compare what you hear with the symptoms during training.':'';
+  const coaching=guided && modern;
+  const route=coaching?{...progress,interview:progress.interview&&!interviewTip,exam:progress.exam&&!examTip,tests:progress.tests&&!labTip}:progress;
+  const nextRoom=!route.interview?'Consultation':!route.exam?'Examination':!route.tests?'Diagnostics':'Care Planning';
   const prompts = [
     ['timeline','When did this start?','Onset'],
-    ['impact','How does this affect your daily life?','Daily life'],
+
     ...(brief?.id==='fatigue-01' ? [['bleeding','Have you noticed any bleeding?','Bleeding']] :
       [...(topics.has('lead') ? [['pattern',brief?.id==='breathing-01'?'What triggers the cough?':brief?.id==='sleep-01'?'Have you been more thirsty?':'Do you feel cold indoors?','Follow up']] : [['lead','Have you noticed any other symptoms?','Other symptoms']]),['background','Tell me about your medical history.','History']]),
-  ].filter(([id]) => !encounter?.events.some(event=>event.type==='fact_disclosed' && event.payload.itemId===id));
+    ['impact','How does this affect your daily life?','Daily life'],
+  ].filter(([id]) => !(id==='lead' && topics.has('pattern')) && !encounter?.events.some(event=>event.type==='fact_disclosed' && event.payload.itemId===id));
   function suggest(question: string) {
     setMessage(question);
     chatInput.current?.focus();
@@ -341,7 +357,7 @@ function App() {
               <span>{testOrders.length} of {brief.actions.filter(a=>a.kind==='test' && a.available).length} available tests reviewed</span>
               {guided && <span>Which possibility does this result make less likely? Order another test if you still need evidence.</span>}
             </div>}
-            {(decision?.type==='decision_open' || (guided && pendingDecision)) && decisionPanel()}{brief.actions.filter(a => a.kind === (tab === 'Tests' ? 'test' : 'examination')).map(action => { const result = encounter.events.find(e => (e.type === action.kind + '_resulted' || e.type === action.kind + '_unavailable') && e.payload.itemId === action.id); return <article className="order-card" key={action.id}><h3>{action.label}</h3>{guided && !complete && <ActionHelp id={action.id} available={action.available}/>}{result ? <><span className={result.payload.status === 'unavailable' ? 'draft-tag' : 'teal-tag motion-result'}>{result.payload.status !== 'unavailable' && <SuccessCheck/>}{String(result.payload.status)}</span><p>{eventText(result)}</p><button className="quiet" onClick={() => jump(result.id)}>Find in timeline</button></> : <><p>{action.available ? 'Available · Authored result' : 'Unavailable · Not authored'}</p><button className="secondary" disabled={busy || complete} onClick={() => void takeAction(action)}>{action.available ? 'Request' : 'Record unavailable'}</button></>}</article>; })}</> : complete ? <><h3>Submission is saved.</h3>{encounter.events.filter(e => e.type === 'diagnosis_submitted' || e.type === 'plan_submitted').map(e => <div className="submitted-plan" key={e.id}><strong>{e.type === 'diagnosis_submitted' ? 'Working diagnosis & rationale' : 'Plan'}</strong>{e.type === 'diagnosis_submitted' && <p>{diagnoses.find(d => d.id === e.payload.itemId)?.label}</p>}<p>{eventText(e)}</p></div>)}<button className="primary" onClick={() => setShowReport(true)}>View debrief</button></> : <form className="assessment-form" onSubmit={e => void submit(e)}>{decisionPanel()}<details className="assessment-evidence motion-evidence"><summary><span className="motion-plus" aria-hidden="true"><i/></span>Evidence to use in your rationale</summary>
+            {(decision?.type==='decision_open' || (guided && pendingDecision)) && decisionPanel()}{brief.actions.filter(a => a.kind === (tab === 'Tests' ? 'test' : 'examination')).map(action => { const result = encounter.events.find(e => (e.type === action.kind + '_resulted' || e.type === action.kind + '_unavailable') && e.payload.itemId === action.id); return <article className="order-card" key={action.id}><h3>{action.label}</h3>{guided && !complete && <ActionHelp id={action.id} available={action.available}/>}{result ? <><span className={result.payload.status === 'unavailable' ? 'draft-tag' : 'teal-tag motion-result'}>{result.payload.status !== 'unavailable' && <SuccessCheck/>}{String(result.payload.status)}</span><p>{eventText(result)}</p>{coaching && alex && result.type==='test_resulted' && (action.id==='cbc'||action.id==='ferritin') && <p className="result-meaning"><strong>Reading this result</strong> · {action.id==='cbc'?'In this case, hemoglobin and average red cell size (MCV) are both low. Compare them with the iron storage test.':'This ferritin value points to low iron reserves. Which history detail could help explain that finding?'}</p>}<button className="quiet" onClick={() => jump(result.id)}>Find in timeline</button></> : <><p>{action.available ? 'Available · Authored result' : 'Unavailable · Not authored'}</p><button className="secondary" disabled={busy || complete} onClick={() => void takeAction(action)}>{action.available ? 'Request' : 'Record unavailable'}</button></>}</article>; })}</> : complete ? <><h3>Submission is saved.</h3>{encounter.events.filter(e => e.type === 'diagnosis_submitted' || e.type === 'plan_submitted').map(e => <div className="submitted-plan" key={e.id}><strong>{e.type === 'diagnosis_submitted' ? 'Working diagnosis & rationale' : 'Plan'}</strong>{e.type === 'diagnosis_submitted' && <p>{diagnoses.find(d => d.id === e.payload.itemId)?.label}</p>}<p>{eventText(e)}</p></div>)}<button className="primary" onClick={() => setShowReport(true)}>View debrief</button></> : <form className="assessment-form" onSubmit={e => void submit(e)}>{decisionPanel()}<details className="assessment-evidence motion-evidence"><summary><span className="motion-plus" aria-hidden="true"><i/></span>Evidence to use in your rationale</summary>
              <p>{patientReplies.length} patient {patientReplies.length === 1 ? 'response' : 'responses'} recorded.</p>
              {patientReplies.length>0 && <button type="button" className="quiet" onClick={()=>setTool('chart')}>Read interview notes in the chart</button>}
              <Findings events={findings} brief={brief} onSource={jump}/>
@@ -357,6 +373,7 @@ function App() {
             <select required id="interpretation" value={interpretationId} onChange={e=>setInterpretationId(e.target.value)}><option value="">Choose an interpretation</option>{brief.interpretations.map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</select>
           </fieldset>}
           <label htmlFor="rationale">Your rationale</label>
+          {challenge && brief.id==='energy-02' && <small>Explain how both measurements differ from their reference ranges and why that pattern supports your choice.</small>}
           {modern && guided && <small role="status">{distinctWords} different words · {distinctWords<8?'Add '+(8-distinctWords)+' more':'Minimum length reached'}</small>}
           {modern && <small>Use at least eight distinct words. Explain the direction of the result and why it supports your diagnosis.</small>}<textarea id="rationale" required maxLength={2000} rows={4} value={rationale} disabled={busy} onChange={e => setRationale(e.target.value)} placeholder="Name the symptom, the measured change and the diagnosis it supports…"/>  {modern && <label className="checkbox-label"><input type="checkbox" checked={reviewWriting} onChange={e=>setReviewWriting(e.target.checked)}/><span>Use Groq to review my explanation. Sends the simulated findings and rationale for grading. Do not include personal information.</span></label>}
           {modern && question && <fieldset className="reasoning-fields" disabled={busy}><legend>Respond to {String(brief.opening.name).split(' ')[0]}</legend>
@@ -447,6 +464,7 @@ function App() {
               {course?<div className="lesson-brief">
                 <strong>Lesson {lessonIndex+1} · {lesson.mode==='practice'?'Guided':lesson.mode==='independent'?'Independent':'Challenge'}</strong>
                 <p>{lesson.task}</p>
+                {lesson.required.length>0 && <p className="skill-targets"><strong>Pass requirements</strong> · {lessonGoals(lesson)}</p>}
                 <small>{lesson.goal?'Score '+lesson.goal+'% or higher':'Finish the visit'} to {lessonIndex===lessons.length-1?'complete the course.':'unlock lesson '+(lessonIndex+2)+'.'}</small>
               </div>:<fieldset className="practice-mode">
                 <legend>Practice mode</legend>
@@ -481,6 +499,7 @@ function App() {
             setShowReport(!showReport);
           }}><span className="motion-direction" key={String(showReport)} aria-hidden="true">{showReport ? '↻' : '←'}</span><StateLabel text={showReport ? 'Open replay' : 'View debrief'}/></button>}<button className="secondary" disabled={busy} onClick={() => void start()}>{complete ? 'Try again' : 'New attempt'}</button></div></div>
           {complete && report && showReport ? <div className="report-layout motion-reveal"><div className="report-main"><div className="course-feedback">
+              {gaps.length>0 && <p><strong>For course credit on this case</strong> · {gaps.join(' · ')}</p>}
               <strong>{unlocked===records.length?'You completed all four lessons':('Lesson '+(unlocked+1)+' · '+records[unlocked].skill)}</strong>
               <p>{unlocked===records.length?'Replay any lesson to improve your best score.':records[unlocked].id===brief.id ?
                 'To advance, '+(records[unlocked].goal?'score at least '+records[unlocked].goal+'%':'finish the visit')+' in '+(records[unlocked].mode==='practice'?'Guided':records[unlocked].mode==='challenge'?'Challenge':'Independent')+' mode or higher. Review the feedback below before retrying.':
@@ -511,10 +530,11 @@ function App() {
                   onChart={() => setTool('chart')}
                   chartOpen={tool === 'chart'}
                   toolOpen={tool !== null}
-                  guided={guided} progress={progress}>
+                  guided={guided} progress={route}>
                     {guided && tool && <VisitGuide key={tool} tool={tool} name={String(brief.opening.name).split(' ')[0]}
                       modern={modern} count={topics.size} replies={patientReplies.length} exam={progress.exam} tests={progress.tests}
                       next={nextRoom} pending={!!pendingDecision} followup={decision?.type==='decision_followup'}
+                      interviewTip={coaching?interviewTip:''} examTip={coaching?examTip:''} labTip={coaching?labTip:''}
                       prompt={prompts[0]?.[1]} missing={needsEvidence?missing.filter((m):m is string=>!!m):[]}
                       diagnosis={diagnosis} history={historyId} test={testId} interpretation={interpretationId}
                       rationale={rationale} response={responseId} plans={plans.length}/>}

@@ -587,7 +587,7 @@ def test_targeted_interview(client):
         e=client.post('/encounters',json={'caseId':case}).json()
         e=chat(client,e,q)
         assert fragment in e['events'][-2]['payload']['text']
-        assert e['events'][-1]['payload']['itemId']=='pattern'
+        assert e['events'][-1]['payload']['itemId']==('urinary_discomfort' if case=='sleep-01' else 'pattern')
         e=chat(client,e,'How often?')
         assert 'one specific question' not in e['events'][-1]['payload']['text']
 

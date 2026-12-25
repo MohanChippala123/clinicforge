@@ -27,7 +27,7 @@ type GuideProps={
   count:number; replies:number; exam:boolean; tests:boolean; next?:string;
   pending:boolean; followup:boolean; prompt?:string; missing:string[];
   diagnosis:string; history:string; test:string; interpretation:string; rationale:string;
-  response:string; plans:number;
+  response:string; plans:number; interviewTip:string; examTip:string; labTip:string;
 };
 
 export function VisitGuide(p:GuideProps){
@@ -37,6 +37,10 @@ export function VisitGuide(p:GuideProps){
   if(p.tool==='interview'){
     title='Interview · '+Math.min(p.count,needed)+' of '+needed+' details'+(p.count>=needed?' collected':' needed');
     hint=p.count>=needed?leave:p.replies>0 && !p.count?'No new detail yet. Ask one specific question about when this began.':p.count?'Ask about a different topic. '+(p.prompt?'Try “'+p.prompt+'”':'Ask how this affects daily life.'):'Ask '+p.name+' when this started. Choose Onset, then Send question.';
+    if(p.interviewTip){
+      if(p.count>=needed)title='Interview · follow-up';
+      hint=p.interviewTip;
+    }
     more=<ol><li>History means what the patient tells you. Read the opening message, then ask one question at a time. A starter fills the box so you can edit it before sending.</li>
       <li>Onset means when the problem began. Daily life asks what has become harder. Listen for other symptoms or triggers that might separate two possible causes.</li>
       <li>The counter tracks different facts, not messages. If it stays the same, change the topic. You can keep asking after reaching the minimum.</li>
@@ -49,6 +53,11 @@ export function VisitGuide(p:GuideProps){
     const lab=p.tool==='lab', done=lab?p.tests:p.exam;
     title=lab?'Diagnostics · '+(done?'result recorded':'choose a test'):'Examination · '+(done?'finding recorded':'look for a clue');
     hint=p.pending && !p.followup?'Read the patient’s question below and choose how to respond.':p.followup?'The patient has a follow-up question. Choose another response below.':done?leave:lab?'Pick one question the test could answer. Select Request, then read the result on its card.':'Choose an available exam and select Request. Read the finding that replaces the button.';
+    const tip=lab?p.labTip:p.examTip;
+    if(tip && !p.pending){
+      if(done)title=lab?'Diagnostics · compare results':'Examination · follow-up';
+      hint=tip;
+    }
     more=<ol>{lab?<><li>A test measures something you cannot tell just by looking. Before ordering, name two possible causes and ask which result would help tell them apart.</li><li>The prediction is optional. Your first test saves it. You can change your mind in Care Planning.</li><li>A reference range shows typical values for that measurement. Compare like units and look for what is higher, lower or unchanged. One result rarely explains the whole story.</li><li>Order another test only if it answers a question you still have. Ordering everything can lower your focus score.</li></>:<><li>An exam is what you observe, hear or feel. A finding is what the exam reveals. Choose an exam connected to the patient’s symptoms.</li><li>Open “What does this check?” for unfamiliar words. A normal finding can also help narrow the possibilities.</li></>}
       <li>The game saves results automatically. “Record unavailable” gives you no evidence. Open Patient chart to compare results with the interview.</li></ol>;
   }else{
@@ -56,6 +65,7 @@ export function VisitGuide(p:GuideProps){
     const tasks:[boolean,string][]=[
       [!p.missing.length,'Leave the monitor and collect '+p.missing.join(', ')+'. Your draft stays here.'],
       [!p.pending,'Read the patient’s question and choose a reply. Continue until you see Handoff outcome.'],
+      ...((p.interviewTip||p.examTip||p.labTip)?[[false,'Before choosing a diagnosis, revisit '+p.next+'. '+(p.interviewTip||p.examTip||p.labTip)]] as [boolean,string][]:[]),
       [!!p.diagnosis,'Choose a working diagnosis. This is your best explanation so far.'],
       [!p.modern||!!p.history,'Choose the patient answer that best supports your explanation.'],
       [!p.modern||!!p.test,'Select the test result that helped you decide.'],

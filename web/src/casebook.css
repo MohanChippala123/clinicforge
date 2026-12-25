@@ -404,3 +404,5 @@
  .course-path small {font-size:.76rem}
  .lesson-number {width:24px;height:24px;font-size:13px}
 }
+.studio .lesson-brief p.skill-targets,.studio .order-card p.result-meaning {font-size:.92rem;line-height:1.42;color:#254e41}
+.studio .order-card p.result-meaning {padding:10px 12px;background:#edf6ef;border-radius:6px}

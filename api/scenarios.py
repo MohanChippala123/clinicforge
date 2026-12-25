@@ -6,7 +6,7 @@ def scenario(key, title, name, age, complaint, bp, pulse, timeline, impact, clue
         ('impact', ['affect','work','daily','impact','activity','routine'], impact),
         ('pattern', clue[0] + ['other symptom','anything else','what else','associated'], clue[1]),
         ('background', background[0] + ['history','medical','past'], background[1]),
-        ('meds', ['medic','allerg','drug','supplement'], 'I take no regular medicines and have no known drug allergies.'),
+        ('meds', ['medic','allerg','drug','supplement','pill'], 'I take no regular medicines and have no known drug allergies.'),
         ('concern', ['worr','concern','hoping','afraid'], 'I want to understand what is happening and what I can do about it.'),
     ]
     actions = [dict(id=i, kind=k, label=l, result=r)
@@ -52,7 +52,7 @@ CASES = [
     'I keep getting up at night to use the bathroom. I am exhausted by morning.','128/78',82,
     'For about a month now. I used to sleep straight through the night.',
     'I am struggling to stay awake during meetings and always carry water.',
-    (['thirst','drink','water','weight','urine','urinat','pee','bathroom','night','pain','burn'],
+    (['thirst','drink','water','urine','urinat','pee','bathroom','night','pain','burn'],
      'I pass a lot of urine, even during the day. It does not burn. I am constantly thirsty.'),
     (['family','parent','diabet'],'My father was diagnosed with diabetes in his forties.'),
     [('hydration','Assess hydration','Mouth mildly dry. Alert, with normal capillary refill.'),
@@ -67,7 +67,7 @@ CASES = [
     'I feel slower than usual, even after a full night of sleep.','120/76',56,
     'It crept up on me over four months. It is getting harder to ignore.',
     'Getting ready for work takes twice as long. I have stopped going on long walks.',
-    (['cold','temperature','weight','skin','bowel','constipat','hair','gain'],
+    (['cold','temperature','skin','bowel','constipat'],
      'I feel cold when everyone else is comfortable. My skin is dry and I have been constipated.'),
     (['sleep','snor','family','thyroid'],'I sleep eight hours most nights. My mother takes thyroid medicine.'),
     [('skin','Check skin and resting pulse','Dry, cool skin. Pulse regular at 56/min.'),

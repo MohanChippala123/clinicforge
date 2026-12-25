@@ -100,3 +100,34 @@ def test_short_followup_uses_case_context(monkeypatch):
     encounter={'caseId':'breathing-01','events':[{'type':'fact_disclosed','payload':{'itemId':'lead'}}]}
     text,ids,_=conversational_reply(encounter,'Tell me more.',[{'role':'assistant','content':'After training.'}])
     assert ids==['pattern'] and 'running' in text
+
+
+def test_lesson_conversation_regressions(monkeypatch):
+    from api.patient_model import conversational_reply
+    monkeypatch.delenv('GROQ_API_KEY',raising=False)
+    monkeypatch.delenv('CLINICFORGE_ENABLE_MODEL_ROUTER',raising=False)
+    def ask(case,q):
+        return conversational_reply({'caseId':case,'events':[]},q,[])[:2]
+    for q in ('Are you bleeding?', 'Do you see blood when you poop?', 'Any blood when wiping?'):
+        assert ask('fatigue-01',q)[1]==['bleeding']
+    assert ask('fatigue-01','How is this affecting your life?')[1]==['impact']
+    assert 'night' in ask('breathing-01','Does the cough wake you up at night?')[0]
+    assert 'comes and goes' in ask('breathing-01','How often do you cough?')[0]
+    for q in ('Does it hurt to pee?', 'Is it painful to pee?', 'Any stinging when urinating?'):
+        text,ids=ask('sleep-01',q)
+        assert 'burn' in text and ids==['urinary_discomfort']
+    for q in ('Do you drink a lot of coffee?', 'Have you lost weight?'):
+        assert not ask('sleep-01',q)[1]
+    assert ask('energy-02','Skin?')[0]=='My skin has been dry.'
+    assert 'skin' not in ask('energy-02','Cold?')[0]
+    assert not ask('energy-02','Do you have hair loss?')[1]
+    assert ask('energy-02','Are you on any pills?')[1]==['meds']
+
+
+def test_final_lesson_requires_paired_reasoning():
+    from api.gameplay import supports_finding
+    def accepts(text):
+        return supports_finding('energy-02',text,paired=True)
+    assert not accepts('Cold and high TSH support primary hypothyroidism because of symptoms.')
+    assert not accepts('Cold, high TSH and low free T4 support central hypothyroidism.')
+    assert accepts('Cold, high TSH and low free T4 suggest primary hypothyroidism rather than central hypothyroidism.')
