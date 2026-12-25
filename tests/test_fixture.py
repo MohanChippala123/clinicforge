@@ -360,10 +360,10 @@ def test_groq_interview_records_only_authored_evidence(client, monkeypatch):
     question = 'When did things change, and has the water in the bowl ever turned red?'
     encounter = chat(client, encounter, question, key='ambiguous-question')
     disclosures = [e for e in encounter['events'] if e['type'] == 'fact_disclosed']
-    assert [e['payload']['itemId'] for e in disclosures] == ['timeline']
+    assert [e['payload']['itemId'] for e in disclosures] == ['timeline','bleeding']
     patient = next(e for e in encounter['events'] if e['type'] == 'patient_utterance_final')
     assert patient['payload']['responseSource'] == 'groq_topic_router'
-    assert patient['payload']['text'] == patient_model.FACTS['timeline']
+    assert patient['payload']['text'] == patient_model.FACTS['timeline']+' '+patient_model.FACTS['bleeding']
     learner = next(e for e in encounter['events'] if e['type'] == 'learner_utterance_final')
     assert learner['payload']['text'] == question
     assert all(e['sourceEventIds'] == [learner['id'], patient['id']] for e in disclosures)
@@ -630,3 +630,14 @@ def test_writing_review_uses_only_returned_results(client,monkeypatch):
     assert patient_model.review_reasoning(CASE,e,body) is None
     body.reviewWriting=True
     assert patient_model.review_reasoning(CASE,e,body)=='supported'
+
+
+def test_course_interview_keeps_credit_separate_from_social_turns(client):
+    e=create(client)
+    e=chat(client,e,'Hey Alex!')
+    e=chat(client,e,'Thanks for sharing.')
+    assert not any(v['type']=='fact_disclosed' for v in e['events'])
+    e=chat(client,e,'When did this start and how does it affect your daily life?')
+    facts=[v for v in e['events'] if v['type']=='fact_disclosed']
+    assert [v['payload']['itemId'] for v in facts]==['timeline','impact']
+    assert facts[0]['sourceEventIds']==facts[1]['sourceEventIds']

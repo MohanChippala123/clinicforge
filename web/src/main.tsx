@@ -1,3 +1,4 @@
+import {courseState,lessons} from './course';
 import {VisitGuide,ActionHelp} from './VisitGuide';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -56,8 +57,17 @@ function App() {
   const [encounter, setEncounter] = useState<Encounter | null>(null);
   const [attempts, setAttempts] = useState<Encounter[]>([]);
   const [view, setView] = useState<'library' | 'history' | 'encounter' | 'account'>(() => window.location.hash === '#signup' ? 'account' : 'library');
-  const brief = briefs.find(item => item.id === (view === 'encounter' ? encounter?.caseId : selectedId)) ?? briefs[0];
-  const guided=(view==='encounter' ? encounter?.mode : level)==='practice';
+  const [course,setCourse]=useState(true);
+  const {records,unlocked}=courseState(attempts);
+  const currentIndex=records.findIndex(r=>r.id===selectedId);
+  const lessonIndex=currentIndex>=0 && currentIndex<=unlocked?currentIndex:Math.min(unlocked,records.length-1);
+  const lesson=records[lessonIndex];
+  const launchId=course?lesson.id:selectedId;
+  const launchMode=course?lesson.mode:level;
+  const resume=attempts.find(a=>a.caseId===launchId && a.mode===launchMode && a.status==='active');
+  function showCourse(){setCourse(true);selectCase('');setView('library');window.scrollTo(0,0);}
+  const brief = briefs.find(item => item.id === (view === 'encounter' ? encounter?.caseId : launchId)) ?? briefs[0];
+  const guided=(view==='encounter' ? encounter?.mode : launchMode)==='practice';
   const modern=encounter?.caseVersion==='2.0';
   const challenge=encounter?.mode==='challenge';
   const diagnoses=brief ? [...brief.diagnoses,...(challenge?[brief.challengeOption]:[])]:[];
@@ -114,7 +124,7 @@ function App() {
       setCases(list);
       setBriefs(nextBrief);
       setUsername(account.username);
-      setAttempts(saved);
+      setAttempts(saved);selectCase('');setCourse(true);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -144,7 +154,7 @@ function App() {
       const result = await request<{ username: string | null }>(`/auth/${action}`, 'POST', body);
       setUsername(result.username);
       setEncounter(null);
-      setAttempts([]);
+      setAttempts([]);selectCase('');setCourse(true);
       setMessage('');
       setDiagnosis('');
       setRationale('');
@@ -177,7 +187,7 @@ function App() {
   async function start() {
     if (!brief) return;
     await perform(async () => {
-      openState(await request<Encounter>('/encounters', 'POST', { caseId: brief.id, mode: level }));
+      openState(await request<Encounter>('/encounters', 'POST', { caseId: brief.id, mode: view==="encounter"?encounter?.mode:launchMode }));
       await history();
     });
   }
@@ -261,7 +271,12 @@ function App() {
   for (const fact of encounter?.events ?? []) {
     if(fact.type!=='fact_disclosed')continue;
     const reply=patientReplies.find(r=>fact.sourceEventIds?.includes(r.id));
-    if(reply) topics.set(String(fact.payload.itemId),eventText(reply));
+    if(reply) {
+      const topic=String(fact.payload.itemId);
+      const labels:Record<string,string>={timeline:'Timing',impact:'Daily life',bleeding:'Bleeding',medications:'Medicines',meds:'Medicines',diet:'Diet',redflags:'Other symptoms',pattern:'Symptom pattern',lead:'Initial clue',concern:'Concern',background:'Background'};
+      const paired=encounter?.events.some(other=>other!==fact && other.type==='fact_disclosed' && other.sourceEventIds?.includes(reply.id));
+      topics.set(topic,(paired?(labels[topic]??topic)+' — ':'')+eventText(reply));
+    }
   }
   const concern=encounter?.events.find(e=>e.type==='patient_concern');
   const decision=encounter?.events.slice().reverse().find(e=>['decision_open','decision_followup','decision_closed'].includes(e.type));
@@ -372,9 +387,9 @@ function App() {
   return <div data-case={brief?.id} className={`app-shell clinic-redesign studio${view === 'encounter' && !complete ? ' is-live' : ''}`}>
     <a className="skip-to-content" href="#main-content">Skip to main content</a>
     <header className="rail">
-      <a className="brand" href="#library" onClick={e => { e.preventDefault(); setView('library'); }}><span className="brand-mark" aria-hidden="true"><i/><i/><i/></span><span>PreClinic</span></a>
+      <a className="brand" href="#library" onClick={e => { e.preventDefault(); showCourse(); }}><span className="brand-mark" aria-hidden="true"><i/><i/><i/></span><span>PreClinic</span></a>
       <nav aria-label="Main navigation">
-        <button aria-current={view === 'library' ? 'page' : undefined} className="nav-item" onClick={() => setView('library')}>Case library</button>
+        <button aria-current={view === 'library' ? 'page' : undefined} className="nav-item" onClick={showCourse}>Course</button>
         <button aria-current={view === 'history' ? 'page' : undefined} className="nav-item" onClick={() => { setView('history'); void perform(async () => { await history(); }); }}>My attempts</button>
         {encounter && <button aria-current={view === 'encounter' ? 'page' : undefined} className="nav-item" onClick={() => setView('encounter')}>Encounter</button>}
         <button aria-current={view === 'account' && !registering ? 'page' : undefined} className="nav-item auth-link" disabled={busy} onClick={() => {setError('');setRegistering(false);setPassword('');setView('account');}}>{username ? 'Account' : 'Log in'}</button>
@@ -400,12 +415,23 @@ function App() {
                 <button className="quiet" type="button" disabled={busy} onClick={() => {setRegistering(!registering);setPassword('');setError('');}}>{registering ? 'Back to log in' : 'Create an account'}</button></div>
             </form>}
           </section> : view === 'library' ? <>
-          <div className="case-roster" role="group" aria-label="Choose a patient">
+          <div className="course-bar">
+            <div><h2>{course?'Clinical reasoning':'Free practice'}</h2>
+              {course && <span>{unlocked===records.length?'Course complete':unlocked+' of '+records.length+' lessons complete'}</span>}</div>
+            <button className="secondary" disabled={busy} onClick={()=>{if(course){selectCase(lesson.id);setLevel('practice');setCourse(false)}else showCourse()}}>{course?'Free practice':'Back to course'}</button>
+          </div>
+          {course?<ol className="course-path" aria-label="Course lessons">
+            {records.map((r,i)=><li key={r.id}><button disabled={busy||i>unlocked} aria-current={i===lessonIndex?'step':undefined} onClick={()=>selectCase(r.id)}>
+              <span className="lesson-number">{i<unlocked?'✓':i+1}</span>
+              <span><small>{r.level} · {i>unlocked?'Locked':i<unlocked?'Completed':r.best!==null?'Best '+r.best+'%':'Up next'}</small>
+                <strong>{r.skill}</strong></span>
+            </button></li>)}
+          </ol>:<div className="case-roster" role="group" aria-label="Choose a patient">
             {briefs.map(item => <button key={item.id} disabled={busy} aria-pressed={brief?.id===item.id} onClick={() => selectCase(item.id)}>
               <strong>{String(item.opening.name)}</strong><span>{item.title}</span>
               <small>{attempts.some(a=>a.caseId===item.id && a.status==='active') ? 'In progress' : attempts.some(a=>a.caseId===item.id) ? 'Completed' : item.estimatedMinutes+' min'}</small>
             </button>)}
-          </div>
+          </div>}
           {brief ? <article key={brief.id} className="case-launch motion-reveal">
             <figure className="patient-plate">
               <CasePortrait/>
@@ -418,20 +444,23 @@ function App() {
               <details className="arrival-vitals"><summary>Arrival observations</summary>
                 {(brief.opening.vitals as string[]).map(v=><span key={v}>{v}</span>)}
               </details>
-              <fieldset className="practice-mode">
+              {course?<div className="lesson-brief">
+                <strong>Lesson {lessonIndex+1} · {lesson.mode==='practice'?'Guided':lesson.mode==='independent'?'Independent':'Challenge'}</strong>
+                <p>{lesson.task}</p>
+                <small>{lesson.goal?'Score '+lesson.goal+'% or higher':'Finish the visit'} to {lessonIndex===lessons.length-1?'complete the course.':'unlock lesson '+(lessonIndex+2)+'.'}</small>
+              </div>:<fieldset className="practice-mode">
                 <legend>Practice mode</legend>
                 <div>{[['practice','Guided'],['independent','Independent'],['challenge','Challenge']].map(([id,label])=>
                   <label key={id}><input type="radio" name="guidance" checked={level===id} onChange={()=>setLevel(id)}/><span>{label}</span></label>)}</div>
                 <p>{guided ? 'Step-by-step directions, question starters and plain-language explanations in every room.' : level==='challenge' ? 'An extra diagnostic alternative, no prompts and stricter test selection.' : 'Choose your own route and interview without prompts.'}</p>
-              </fieldset>
+              </fieldset>}
               <div className="case-launch-actions">
-                <button className="primary" disabled={busy} onClick={() => void start()}><StateLabel text={busy ? 'Starting…' : 'Start simulation'} waiting={busy}/><span className="launch-arrow" aria-hidden="true">→</span></button>
+                <button className="primary" disabled={busy} onClick={() => void (course && resume?reopen(resume.id):start())}><StateLabel text={busy ? 'Starting…' : course ? (resume?'Resume lesson':lessonIndex<unlocked?'Replay lesson':'Start lesson'):'Start simulation'} waiting={busy}/><span className="launch-arrow" aria-hidden="true">→</span></button>
                 <button className="motion-favorite" type="button" aria-label="Save case" title="Save case" aria-pressed={favoriteCase === brief.id}
                   onClick={() => toggleFavorite(brief.id)}>
                   <span className="motion-heart" key={String(favoriteCase === brief.id)} aria-hidden="true">{favoriteCase === brief.id ? '♥' : '♡'}</span>
                 </button>
-                {attempts.find(attempt => attempt.caseId === brief.id && attempt.status === 'active') && <button className="secondary" disabled={busy}
-                  onClick={() => void reopen(attempts.find(attempt => attempt.caseId === brief.id && attempt.status === 'active')!.id)}>Resume last attempt</button>}
+                {resume && <button className="secondary" disabled={busy} onClick={()=>void (course?start():reopen(resume.id))}>{course?'Start over':'Resume last attempt'}</button>}
               </div>
 
             </div>
@@ -444,17 +473,20 @@ function App() {
         </> : view === 'history' ? <><div className="page-heading"><p className="eyebrow">YOUR PRACTICE RECORD</p><h1 ref={mainHeading} tabIndex={-1}>My attempts</h1><p>{username ? 'Saved to your account.' : 'Guest attempts are saved in this browser session.'}</p></div><div className="attempt-list">{attempts.length ? attempts.map(attempt => <article className="attempt-card" key={attempt.id}><div><span className="eyebrow">{attempt.mode} · Text · Version {attempt.caseVersion}</span><h2>{cases.find(c => c.id === attempt.caseId)?.title ?? attempt.caseId}</h2><p>{dateTime(attempt.createdAt)} · {attempt.events.length} recorded events</p></div><span className={attempt.status === 'completed' ? 'teal-tag' : 'draft-tag'}>{attempt.status}</span><div className="attempt-buttons"><button className="secondary" disabled={busy} onClick={() => void reopen(attempt.id)}>{attempt.status === 'completed' ? 'View debrief' : 'Resume'}</button><button className="quiet danger" disabled={busy} onClick={() => { if (window.confirm('Delete this synthetic attempt and its event history? This cannot be undone.')) void perform(async () => { await request(`/encounters/${attempt.id}`, 'DELETE'); if (encounter?.id === attempt.id) setEncounter(null); await history(); }); }}>Delete</button></div></article>) : <div className="empty"><h2>Your practice record starts here.</h2><p>Complete or begin an encounter to see it saved here.</p><button className="primary" onClick={() => setView('library')}>Explore the case</button></div>}</div></> : encounter && brief ? <>
           <div className="encounter-heading"><div><p className="eyebrow">{complete ? 'Completed practice' : brief.setting}</p><h1 ref={mainHeading} tabIndex={-1}>{complete && showReport ? 'Encounter debrief' : brief.title}
             {complete && showReport && celebratedAttempt === encounter.id && <CompletionBurst key={encounter.id} onDone={() => setCelebratedAttempt(undefined)}/>}
-          </h1><p>{String(brief.opening.name)} · Age {String(brief.opening.age)} <span className="dot-separator">·</span> Draft case</p></div><div className="heading-buttons">{complete && briefs.length>1 && <button className="primary" onClick={()=>{
-              const next = briefs.find(item=>item.id!==brief.id && !attempts.some(a=>a.caseId===item.id && a.status==='completed')) ?? briefs[(briefs.indexOf(brief)+1)%briefs.length];
-              selectCase(next.id); setView('library');
-            }}>Next patient</button>}{complete && <button className="secondary" onClick={() => {
+          </h1><p>{String(brief.opening.name)} · Age {String(brief.opening.age)} <span className="dot-separator">·</span> Draft case</p></div><div className="heading-buttons">{complete && <button className="primary" onClick={showCourse}>{unlocked===records.length?'Course complete':records[unlocked].id===brief.id?'Review lesson':'Continue course'}</button>}{complete && <button className="secondary" onClick={() => {
             if (showReport) {
               setMobilePanel('Timeline');
               setCelebratedAttempt(undefined);
             }
             setShowReport(!showReport);
           }}><span className="motion-direction" key={String(showReport)} aria-hidden="true">{showReport ? '↻' : '←'}</span><StateLabel text={showReport ? 'Open replay' : 'View debrief'}/></button>}<button className="secondary" disabled={busy} onClick={() => void start()}>{complete ? 'Try again' : 'New attempt'}</button></div></div>
-          {complete && report && showReport ? <div className="report-layout motion-reveal"><div className="report-main"><div className="report-notice"><strong>Draft feedback</strong><p>{guided?'Start with one missed item. Open its evidence link to see the exact moment in your visit. Use Open replay to review your decisions, then Try again to practice a different approach.':'Evidence and writing are checked separately. See the reasoning section for the review method.'}</p></div>{submittedDiagnosis && <section className="debrief-reasoning">
+          {complete && report && showReport ? <div className="report-layout motion-reveal"><div className="report-main"><div className="course-feedback">
+              <strong>{unlocked===records.length?'You completed all four lessons':('Lesson '+(unlocked+1)+' · '+records[unlocked].skill)}</strong>
+              <p>{unlocked===records.length?'Replay any lesson to improve your best score.':records[unlocked].id===brief.id ?
+                'To advance, '+(records[unlocked].goal?'score at least '+records[unlocked].goal+'%':'finish the visit')+' in '+(records[unlocked].mode==='practice'?'Guided':records[unlocked].mode==='challenge'?'Challenge':'Independent')+' mode or higher. Review the feedback below before retrying.':
+                records[unlocked].task}</p>
+              <button className="secondary" onClick={showCourse}>View course</button>
+            </div><div className="report-notice"><strong>Draft feedback</strong><p>{guided?'Start with one missed item. Open its evidence link to see the exact moment in your visit. Use Open replay to review your decisions, then Try again to practice a different approach.':'Evidence and writing are checked separately. See the reasoning section for the review method.'}</p></div>{submittedDiagnosis && <section className="debrief-reasoning">
             <h2>Review your reasoning</h2>{decision?.type==='decision_closed' && <p><strong>Handoff outcome</strong> {eventText(decision)}</p>}
             {modern && <p><strong>Supervisor feedback</strong> {report.criteria.find(c=>c.criterionId==='safety')?.explanation}</p>}
             <p><strong>{diagnoses.find(item => item.id === submittedDiagnosis.payload.itemId)?.label ?? 'Working diagnosis'}</strong></p>

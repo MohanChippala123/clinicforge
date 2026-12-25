@@ -7,7 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from .content import CASE,CASES,validate_content
 from .models import CreateEncounter,Chat,Action,Submit,PublicCase,Brief,EncounterState
 from .providers import FixtureEvaluator,FixturePatient
-from .patient_model import GROQ_MODEL, model_url, interview_reply, review_reasoning
+from .patient_model import GROQ_MODEL, model_url, interview_reply, review_reasoning, conversational_reply
 from .database import connect_database
 from . import accounts, gameplay, branches
 DB=os.getenv('DATABASE_PATH','data/clinicforge.sqlite3')
@@ -177,19 +177,10 @@ def chat(eid:str,body:Chat,request:Request):
  history=[{'role':'user' if item['actor']=='learner' else 'assistant','content':item['payload']['text']}
           for item in e['events'] if item['type'] in ('learner_utterance_final','patient_utterance_final')]
  try:
-  focused=gameplay.follow_up(e,body.message) if e['caseVersion']==gameplay.VERSION else None
-  if focused:
-   text,facts=focused
-   source='case_rules'
-  elif e['caseVersion']==gameplay.VERSION and len(body.message.split())<3 and body.message.lower().strip(' ?.') not in ('any bleeding','how long','any allergies','any medications','any triggers','anything else','any pain','any wheezing'):
-   text,facts,source='Could you ask me one specific question at a time?',[],'case_rules'
+  if e['caseVersion']==gameplay.VERSION:
+   text,facts,source=conversational_reply(e,body.message,history)
   else:
    text,facts,source=interview_reply(CASES[e['caseId']], body.message,history)
-  if e['caseVersion']==gameplay.VERSION and len(facts)>1:
-   facts=facts[:1]
-   text=next(f['text'] for f in CASES[e['caseId']]['facts'] if f['id']==facts[0])
-  if not focused and e['caseVersion']==gameplay.VERSION:
-   text,facts=gameplay.refine_answer(e['caseId'],body.message,text,facts)
  except RuntimeError as exc:
   raise HTTPException(503,str(exc)) from exc
  with connect() as db:

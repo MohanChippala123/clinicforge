@@ -378,3 +378,29 @@
   margin:0 auto;padding:0;border:0
 }
 .studio .clinical-terminal:has(.visit-coach) .tool-interview {padding:0}
+
+.studio .course-bar,.studio .course-bar>div {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.studio .course-bar {margin:12px 0}
+.studio .course-bar h2 {font:500 clamp(1.4rem,2.3vw,2rem)/1.1 var(--display);margin:0;letter-spacing:-.025em}
+.course-bar span,.lesson-brief small {color:#49645a;font-size:.91rem}
+.studio .course-path {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));list-style:none;padding:0;margin:0 0 22px;gap:6px}
+.studio .course-path button {background:#edf1eb;color:#193d34;padding:12px;width:100%;height:100%;display:flex;align-items:center;text-align:left;gap:10px;border:1px solid transparent;white-space:normal;border-radius:7px}
+.studio .course-path button[aria-current]{background:#123c32;color:white}
+.studio .course-path button:disabled {opacity:1;color:#5a695f;background:transparent;border-color:#dae1da;cursor:default}
+.studio .course-path button:enabled:hover {border-color:#4a9c80}
+.course-path small,.course-path strong {display:block;line-height:1.3}
+.course-path small {font-size:.8rem;font-weight:400;margin:0 0 3px}
+.course-path strong {font-size:.95rem}
+.lesson-number {display:grid;place-items:center;border:1px solid #809b8f;border-radius:50%;height:32px;width:32px;flex:none}
+[aria-current]>.lesson-number {background:#b5f4d6;color:#143832;border-color:transparent}
+.studio .lesson-brief,.studio .course-feedback {margin:12px 0 20px;padding:5px 0 5px 16px;border-left:3px solid #48806d}
+.studio :is(.lesson-brief,.course-feedback) p {font-size:1rem;line-height:1.42;margin:4px 0 8px}
+@media(max-width:920px){
+ .studio .course-path {grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:12px}
+ .studio .course-path button {padding:8px;gap:6px}
+ .studio .course-bar>div {display:block}
+ .studio .course-bar button {flex:none;padding:6px 9px}
+ .course-path strong {font-size:.85rem}
+ .course-path small {font-size:.76rem}
+ .lesson-number {width:24px;height:24px;font-size:13px}
+}
