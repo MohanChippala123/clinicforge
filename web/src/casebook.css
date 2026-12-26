@@ -515,3 +515,15 @@
 @media(max-height:500px) and (max-width:760px) and (orientation:portrait){
  .studio .terminal-view:focus-within .clinical-terminal:has(textarea:focus) :is(.visit-coach,.panel-heading,.question-starters){display:none}
 }
+.studio .clinic-guide .room-jump {
+  display:inline-flex;align-items:center;min-height:44px;padding:0 14px;
+  background:#214c43;color:#d6ffed;border:1px solid #568178;border-radius:8px;
+  font-size:14px;font-weight:600;cursor:pointer;
+}
+.studio .clinic-guide .room-jump:is(:hover,:focus-visible) {background:#adedd4;color:#113b31}
+@media (max-width:760px) and (orientation:portrait) {
+  .walk-clinic > .motion-toast-host {
+    top:max(8px,env(safe-area-inset-top));bottom:auto;width:calc(100% - 32px);
+  }
+  .walk-clinic > .motion-toast-host p {font-size:14px;line-height:1.35}
+}

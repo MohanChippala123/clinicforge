@@ -96,6 +96,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     Object.assign(stick.current,{id:event.pointerId,cx:rect.left+rect.width/2,cy:rect.top+rect.height/2,radius:rect.width*.31});
     moveStick(event);
   }
+  const travel=useRef<((room:RoomId)=>void) | null>(null);
   const keys=useRef(new Set<string>());
   const activate=useRef(onTask);
   const nearby=useRef<Destination | undefined>(undefined);
@@ -1194,6 +1195,17 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     const resize=new ResizeObserver(updateView);
     resize.observe(host);
     const canMove=(x:number,z:number)=>!walls.some(w=>Math.abs(x-w.x)<w.w/2+.26 && Math.abs(z-w.z)<w.d/2+.26);
+    travel.current = room => {
+      const [x,z] = {consult:[-4,3.6],exam:[4,2.3],lab:[-4,-3],plan:[4,-3]}[room];
+      const target = room==='consult' ? {x:-5.99,z:2.5} : stations.find(s=>s.id===room)!;
+      keys.current.clear();
+      releaseStick();
+      camera.position.set(x,1.62,z);
+      yaw=Math.atan2(x-target.x,z-target.z);
+      pitch=room==='consult' ? -.24 : -.28;
+      needsDraw=true;
+      canvas.focus({preventScroll:true});
+    };
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let markerX = NaN, markerZ = NaN, markerYaw = NaN, previousPitch = NaN;
     let previousMonitor: RoomId | undefined;
@@ -1337,7 +1349,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
           const tipKey='preclinic.graphics-tip.v1';
           try {
             if(!sessionStorage.getItem(tipKey)){
-              setGraphicsTip('Match graphics to your computer in Settings → Graphics. Choose Low for smoother play or High for more detail.');
+              setGraphicsTip('Adjust Graphics in Settings to suit your device. Low runs faster. High shows more detail.');
               sessionStorage.setItem(tipKey,'seen');
             }
           } catch { /* Private browsing may disable storage. */ }
@@ -1345,6 +1357,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       }
     });
     return ()=>{
+      travel.current=null;
       disposed=true;
       refreshView.current=undefined;
       renderer.setAnimationLoop(null);resize.disconnect();window.removeEventListener('blur',resetInput);
@@ -1401,7 +1414,11 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       </div>}
       {(!guided || failed) && <p>{failed ? 'Choose a station below to use its clinical tools.'
         : 'Walk to a station and click or tap its monitor. You can also press E nearby.'}</p>}
-      <ol>{clinicRooms.map(room => <li key={room.id}><strong>{room.name}</strong><p>{room.guidance}</p></li>)}</ol>
+      <ol>{clinicRooms.map(room => <li key={room.id}><strong>{room.name}</strong><p>{room.guidance}</p>
+        {!failed && <button className="room-jump" disabled={!sceneReady} aria-label={'Go to '+room.name} onClick={event=>{
+          event.currentTarget.closest('details')?.removeAttribute('open');
+          travel.current?.(room.id);
+        }}>Go to room →</button>}</li>)}</ol>
     </details>}
     <div className={'simulation-stage'+(toolOpen?' has-tool':'')+(failed?' is-fallback':'')}>
     {failed ? <div className="simulation-fallback"><p role="status">The 3D view is unavailable on this device.</p>

@@ -94,6 +94,7 @@ function App() {
   const workspaceHeading = useRef<HTMLHeadingElement>(null);
   const timelineHeading = useRef<HTMLHeadingElement>(null);
   const timeline = useRef<HTMLDivElement>(null);
+  const [sending,setSending]=useState(false);
   const scrollToReply = useRef(false);
   const [filter, setFilter] = useState<Filter>('All');
   const [impression, setImpression] = useState('');
@@ -111,7 +112,15 @@ function App() {
     scrollToReply.current = false;
     const conversation = timeline.current;
     if (conversation) conversation.scrollTop = conversation.scrollHeight;
-  }, [encounter]);
+  }, [encounter,sending]);
+  useEffect(()=>{
+    if(!encounter) return;
+    const key='preclinic.draft.'+encounter.id;
+    try {
+      if(encounter.status==='completed') sessionStorage.removeItem(key);
+      else sessionStorage.setItem(key,JSON.stringify({historyId,testId,interpretationId,responseId,impression,diagnosis,rationale,plans,medicationChoice}));
+    } catch { /* Storage can be disabled. Keep the form usable in memory. */ }
+  },[encounter,historyId,testId,interpretationId,responseId,impression,diagnosis,rationale,plans,medicationChoice]);
   async function history() { const result = await request<Encounter[]>('/encounters'); setAttempts(result); return result; }
   const loadWorkspace = useCallback(async () => {
     setLoading(true);
@@ -171,8 +180,17 @@ function App() {
   function openState(state: Encounter) {
     setCelebratedAttempt(undefined);
     setDissolvingMessage('');
-    setHistoryId('');setTestId('');setInterpretationId('');setResponseId('');setReviewWriting(false);
-    setEncounter(state); setView('encounter'); setMessage(''); setImpression(''); setDiagnosis(''); setRationale(''); setPlans([]); setMedicationChoice('');
+    let draft:Record<string,unknown>={};
+    try {
+      const saved=JSON.parse(sessionStorage.getItem('preclinic.draft.'+state.id) || 'null');
+      if(state.status!=='completed' && saved && typeof saved==='object') draft=saved;
+    } catch { /* Ignore malformed or unavailable drafts. */ }
+    const field=(key:string)=>typeof draft[key]==='string'?draft[key]:'';
+    setHistoryId(field('historyId')); setTestId(field('testId')); setInterpretationId(field('interpretationId'));
+    setResponseId(field('responseId')); setReviewWriting(false);
+    setEncounter(state); setView('encounter'); setMessage(''); setImpression(field('impression'));
+    setDiagnosis(field('diagnosis')); setRationale(field('rationale')); setMedicationChoice(field('medicationChoice'));
+    setPlans(Array.isArray(draft.plans)?draft.plans.filter(id=>typeof id==='string'):[]);
     setTool(null); setTab('History'); setFilter('All'); setHighlight(''); setShowReport(true); setMobilePanel('Timeline');
     window.setTimeout(() => mainHeading.current?.focus(), 0);
   }
@@ -219,6 +237,8 @@ function App() {
   async function send(e: FormEvent) {
     e.preventDefault(); if (!message.trim() || !encounter) return;
     const text = message.trim();
+    scrollToReply.current=true;
+    setSending(true);
     await perform(async () => {
       const state = await request<Encounter>(`/encounters/${encounter.id}/chat`, 'POST', { message: text, clientMessageId: uid() });
       scrollToReply.current = true;
@@ -226,6 +246,7 @@ function App() {
       clearMessage();
       setFilter(current => current === 'All' ? current : 'Conversation');
     });
+    setSending(false);
   }
   async function takeAction(action: Brief['actions'][number]) {
     if (!encounter) return;
@@ -334,10 +355,17 @@ function App() {
     return <><div className="mobile-switch" aria-label="Encounter panels">{(['Patient', 'Timeline', 'Workspace'] as const).map(panel => <button className={mobilePanel === panel ? 'active' : ''} key={panel} onClick={() => setMobilePanel(panel)}>{panel === 'Timeline' ? 'Conversation' : panel === 'Workspace' ? 'Clinical tools' : 'Patient chart'}</button>)}</div>
           <div className={'workstation' + (!complete ? ' simulation-workstation tool-' + tool : '')}><aside className={'patient-panel panel ' + (mobilePanel === 'Patient' ? 'mobile-visible' : '')}><div className="patient-portrait case-patient-photo" aria-hidden="true"/><div className="patient-details"><h2>{String(brief.opening.name)}</h2><p>{String(brief.opening.age)} years · Outpatient visit</p><blockquote>“{String(brief.opening.complaint)}”</blockquote><h3>Arrival observations</h3><ul className="vitals">{(brief.opening.vitals as string[]).map(v => <li key={v}>{v}</li>)}</ul>{!complete && <><h3>History recorded</h3>{patientReplies.length ? <ul className="chart-evidence">{patientReplies.map(event => <li key={event.id}><button onClick={() => jump(event.id)}>{eventText(event)}</button></li>)}</ul> : <p>No interview responses yet.</p>}
             <h3>Exam and test findings</h3><Findings events={findings} brief={brief} onSource={jump}/>{tab === 'Assessment' && <button className="secondary" onClick={() => visitRoom('plan', true)}>Return to assessment</button>}</>}</div></aside>
-          <section className={'timeline-panel panel ' + (mobilePanel === 'Timeline' ? 'mobile-visible' : '')} aria-label="Encounter timeline"><div className="panel-heading"><h2 ref={timelineHeading} tabIndex={-1}>{complete ? 'Encounter replay' : 'Interview with ' + String(brief.opening.name).split(' ')[0]}</h2><ParticipantAvatars patient={String(brief.opening.name)}/></div><div className="timeline-filters" aria-label="Timeline filters">{(['All', 'Conversation', 'Tests & exams', 'Plan'] as Filter[]).map(f => <button key={f} aria-pressed={filter === f} className={filter === f ? 'active' : ''} onClick={() => setFilter(f)}>{f}</button>)}</div><div ref={timeline} className="timeline" aria-live="polite" aria-relevant="additions">{visibleEvents.length ? visibleEvents.map(event => <div key={event.id} id={'event-' + event.id} tabIndex={-1} className={`timeline-event ${event.actor} ${highlight === event.id ? 'highlighted' : ''}`}><div className="event-meta"><span>{event.type === 'encounter_started' ? 'Opening presentation' : event.actor === 'learner' ? 'You' : event.actor === 'patient' ? String(brief.opening.name).split(' ')[0] : event.type.replaceAll('_', ' ')}</span><time dateTime={event.timestamp}>{time(event.timestamp)}</time></div><p>{eventText(event)}</p>{Boolean(event.payload.status) && <span className="event-status">{String(event.payload.status)}</span>}</div>) : <p className="empty-filter">No events in this category yet.</p>}</div>{!complete && <form className="chat-composer" onSubmit={e => void send(e)}><label htmlFor="patient-question">Ask your patient</label>{guided && prompts.length>0 && <div className="question-starters">
+          <section className={'timeline-panel panel ' + (mobilePanel === 'Timeline' ? 'mobile-visible' : '')} aria-label="Encounter timeline"><div className="panel-heading"><h2 ref={timelineHeading} tabIndex={-1}>{complete ? 'Encounter replay' : 'Interview with ' + String(brief.opening.name).split(' ')[0]}</h2><ParticipantAvatars patient={String(brief.opening.name)}/></div><div className="timeline-filters" aria-label="Timeline filters">{(['All', 'Conversation', 'Tests & exams', 'Plan'] as Filter[]).map(f => <button key={f} aria-pressed={filter === f} className={filter === f ? 'active' : ''} onClick={() => setFilter(f)}>{f}</button>)}</div><div ref={timeline} className="timeline" aria-live="polite" aria-relevant="additions">{visibleEvents.length ? visibleEvents.map(event => <div key={event.id} id={'event-' + event.id} tabIndex={-1} className={`timeline-event ${event.actor} ${highlight === event.id ? 'highlighted' : ''}`}><div className="event-meta"><span>{event.type === 'encounter_started' ? 'Opening presentation' : event.actor === 'learner' ? 'You' : event.actor === 'patient' ? String(brief.opening.name).split(' ')[0] : event.type.replaceAll('_', ' ')}</span><time dateTime={event.timestamp}>{time(event.timestamp)}</time></div><p>{eventText(event)}</p>{Boolean(event.payload.status) && <span className="event-status">{String(event.payload.status)}</span>}</div>) : <p className="empty-filter">No events in this category yet.</p>}
+            {sending && <div className="timeline-event patient" role="status"><p>{String(brief.opening.name).split(' ')[0]} is thinking…</p></div>}
+          </div>{!complete && <form className="chat-composer" onSubmit={e => void send(e)}><label htmlFor="patient-question">Ask your patient</label>{guided && prompts.length>0 && <div className="question-starters">
             {prompts.slice(0,2).map(([id,question,label])=><button key={id} type="button" disabled={busy} onClick={()=>suggest(question)}>{label}</button>)}
           </div>}<div className="motion-composer-field">
-            <textarea id="patient-question" ref={chatInput} value={message} maxLength={2000} disabled={busy} onChange={e => setMessage(e.target.value)} placeholder="Type a question in your own words…" rows={3}/>
+            <textarea id="patient-question" ref={chatInput} onKeyDown={event=>{
+              if(event.key==='Enter' && !event.shiftKey && !event.nativeEvent.isComposing && window.matchMedia('(pointer:fine)').matches){
+                event.preventDefault();
+                if(message.trim() && !busy) event.currentTarget.form?.requestSubmit();
+              }
+            }} value={message} maxLength={2000} disabled={busy} onChange={e => setMessage(e.target.value)} placeholder="Type a question in your own words…" rows={3}/>
             {dissolvingMessage && <span className="motion-dissolve" aria-hidden="true" onAnimationEnd={() => setDissolvingMessage('')}>{dissolvingMessage}</span>}
             {message && <button className="motion-clear" type="button" disabled={busy} onClick={() => { clearMessage(); chatInput.current?.focus(); }}>Clear</button>}
           </div><div><span>Synthetic training only — do not enter real patient information</span><button className="primary" disabled={busy || !message.trim()}><StateLabel text={busy ? 'Working…' : 'Send question'} waiting={busy}/></button></div></form>}</section>
