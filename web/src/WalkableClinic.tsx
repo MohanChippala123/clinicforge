@@ -1244,8 +1244,10 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
           else {x=Math.sign(goal.x)*3; z=doorZ;}
         }
         const angle=Math.atan2(x-p.x,p.z-z)+yaw;
-        const direction='rotate('+angle.toFixed(3)+'rad)';
-        if(arrow.style.transform!==direction)arrow.style.transform=direction;
+        // Only the compass icon consumes this angle, never the interaction text.
+        const direction=angle.toFixed(3)+'rad';
+        if(arrow.style.getPropertyValue('--route-angle')!==direction)
+          arrow.style.setProperty('--route-angle',direction);
       }
       const station=stations.find(s=>s.id===region && Math.hypot(s.x-p.x,s.z-p.z)<operatingRange-.13);
       const byPatient=region==='consult' && Math.hypot(p.x+5.99,p.z-2.50)<operatingRange;
@@ -1406,7 +1408,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
           </svg><div ref={thumb}/>
         </div>}
         <div className="walk-prompt" aria-live="polite">{!sceneReady ? 'Loading the clinic…' : guided && destination && (location!==destination || !target) ? <>
-          <span className="route-arrow" ref={routeArrow} aria-hidden="true">↑</span>
+          <span key="route-arrow" className="route-arrow" ref={routeArrow} aria-hidden="true">↑</span>
           <span>{location==='corridor'?roomHint:location!==destination?'Return to the corridor · '+roomHint:location==='consult'?'Walk up to the patient or the consultation computer':'Walk toward the computer to use this station'}</span>
         </> : target ? <><span className="walk-keyboard-hint">{target.id==='consult' ? 'Select '+patient.split(' ')[0]+' or press E to interview' : 'Press E to open '+target.name}</span><span className="walk-touch-hint">{target.id==='consult' ? 'Tap '+patient.split(' ')[0]+' to interview' : 'Tap Use monitor'}</span></> : guided && progress.plan ? 'Return to Care Planning to review and submit your draft.' : 'Approach a monitor in any room.'}</div>
       </div>

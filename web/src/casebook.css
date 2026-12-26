@@ -353,7 +353,7 @@
 .studio .visit-coach li+li {margin-top:8px}
 .studio .action-help {margin:4px 0 8px}
 .studio .order-card .action-help p {font-size:15px;line-height:1.5;color:#28443c;padding:8px 12px;border-left:2px solid #79ac94;margin:0}
-.studio .walk-prompt .route-arrow {display:grid;place-items:center;width:29px;height:29px;flex:none;border-radius:50%;background:#b5f4d6;color:#0d392e;font:700 21px/1 system-ui}
+.studio .walk-prompt .route-arrow {transform:rotate(var(--route-angle,0rad));display:grid;place-items:center;width:29px;height:29px;flex:none;border-radius:50%;background:#b5f4d6;color:#0d392e;font:700 21px/1 system-ui}
 .studio .floor-tutorial {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:12px;margin:8px 0 16px}
 .studio .floor-tutorial p {font-size:15px;line-height:1.45;margin:0}
 .studio .floor-tutorial strong {color:#b5f4d6}
