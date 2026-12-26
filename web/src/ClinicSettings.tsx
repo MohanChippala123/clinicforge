@@ -1,7 +1,7 @@
 import {useRef} from 'react';
 import './clinicSettings.css';
 
-export const defaults = {scale:100, fps:0, fov:64, sensitivity:100, invert:false, map:true, reticle:true, still:false};
+export const defaults = {scale:100, fps:0, fov:64, sensitivity:100, invert:false, map:true, reticle:true, still:false, stick:true};
 export type Preferences = typeof defaults;
 export const storageKey = 'preclinic.simulation.v1';
 
@@ -14,7 +14,7 @@ export function loadPreferences(): Preferences {
       fps:[30,60].includes(p.fps)?p.fps:0,
       fov:valid(p.fov,50,90)?p.fov:64,
       sensitivity:valid(p.sensitivity,25,200)?p.sensitivity:100,
-      invert:p.invert===true,map:p.map!==false,reticle:p.reticle!==false,still:p.still===true
+      invert:p.invert===true,map:p.map!==false,reticle:p.reticle!==false,still:p.still===true,stick:p.stick!==false
     };
   } catch {return defaults;}
 }
@@ -28,7 +28,7 @@ export function ClinicSettings({value,change,clearKeys,saved}:{
     <label className="sim-range"><span>{name}</span><output>{value[key]}{unit}</output>
       <input aria-label={name} type="range" min={min} max={max} step={key==='fov'?1:5}
         value={value[key]} onChange={e=>set({[key]:e.target.valueAsNumber})}/></label>;
-  const toggle=(key:'map'|'reticle'|'invert'|'still',name:string)=>
+  const toggle=(key:'map'|'reticle'|'invert'|'still'|'stick',name:string)=>
     <label className="sim-option">{name}<input type="checkbox" role="switch" checked={value[key]}
       onChange={e=>set({[key]:e.target.checked})}/></label>;
   return <>
@@ -55,6 +55,7 @@ export function ClinicSettings({value,change,clearKeys,saved}:{
         <fieldset><legend>Camera &amp; controls</legend>
           {slider('sensitivity','Look sensitivity',25,200,'%')}
           {toggle('invert','Invert vertical drag')}
+          <div className="touch-choice">{toggle('stick','Use thumbstick instead of arrows')}</div>
           {toggle('still','Reduce patient motion')}
         </fieldset>
         <fieldset><legend>On-screen guides</legend>

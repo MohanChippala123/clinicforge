@@ -68,6 +68,31 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
   const playerMarker=useRef<HTMLSpanElement>(null);
   const [fullScreen, setFullScreen]=useState(false);
   const [expanded, setExpanded]=useState(false);
+  const thumb=useRef<HTMLDivElement>(null);
+  const stick=useRef({id:-1,x:0,y:0,cx:0,cy:0,radius:1});
+  function releaseStick(event?:React.PointerEvent){
+    const axis=stick.current;
+    if(event && axis.id!==event.pointerId)return;
+    axis.id=-1;axis.x=axis.y=0;
+    thumb.current?.style.removeProperty('transform');
+  }
+  function moveStick(event:React.PointerEvent<HTMLDivElement>){
+    const axis=stick.current;
+    if(axis.id!==event.pointerId)return;
+    const x=(event.clientX-axis.cx)/axis.radius, y=(event.clientY-axis.cy)/axis.radius;
+    const distance=Math.hypot(x,y);
+    const strength=Math.max(0,Math.min(1,(distance-.12)/.88));
+    axis.x=x*strength/(distance||1);
+    axis.y=y*strength/(distance||1);
+    if(thumb.current)thumb.current.style.transform='translate('+axis.x*axis.radius+'px,'+axis.y*axis.radius+'px)';
+  }
+  function startStick(event:React.PointerEvent<HTMLDivElement>){
+    if(stick.current.id!==-1||event.button!==0)return;
+    const rect=event.currentTarget.getBoundingClientRect();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    Object.assign(stick.current,{id:event.pointerId,cx:rect.left+rect.width/2,cy:rect.top+rect.height/2,radius:rect.width*.31});
+    moveStick(event);
+  }
   const keys=useRef(new Set<string>());
   const activate=useRef(onTask);
   const nearby=useRef<Destination | undefined>(undefined);
@@ -105,9 +130,23 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     requestAnimationFrame(focusGame);
   };
   const wasToolOpen = useRef(toolOpen);
+  useEffect(()=>{
+    const vv=window.visualViewport;
+    if(!toolOpen||!vv)return;
+    const fit=()=>{
+      const host=terminalRef.current?.parentElement;
+      host?.style.setProperty('--visible-height',vv.height+'px');
+      host?.style.setProperty('--visible-top',vv.offsetTop+'px');
+      host?.toggleAttribute('data-typing',vv.height<window.innerHeight*.78);
+    };
+    fit();
+    vv.addEventListener('resize',fit);
+    vv.addEventListener('scroll',fit);
+    return ()=>{vv.removeEventListener('resize',fit);vv.removeEventListener('scroll',fit);};
+  },[toolOpen]);
   useEffect(() => {
     if (toolOpen && !wasToolOpen.current) {
-      keys.current.clear();
+      keys.current.clear();releaseStick();
       terminalRef.current?.focus({preventScroll:true});
     }
     if (!toolOpen) activeRoom.current = undefined;
@@ -1043,7 +1082,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     let patientInView = true;
     let yaw=0,pitch=0,last=0;
     let currentLocation: RoomId | 'corridor' = 'corridor';
-    let drag: {x:number;y:number;travel:number} | undefined;
+    let drag: {id:number;x:number;y:number;travel:number} | undefined;
     const ray = new T.Raycaster();
     ray.layers.enableAll();
     const cursor = new T.Vector2();
@@ -1069,13 +1108,14 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       return hit && id === currentLocation && hit.distance <= operatingRange ? id : undefined;
     };
     const pointerDown = (event: PointerEvent) => {
-      if (wasToolOpen.current || event.button !== 0) return;
+      if (drag || wasToolOpen.current || event.button !== 0) return;
       canvas.focus({preventScroll:true});
-      drag = {x:event.clientX,y:event.clientY,travel:0};
+      drag = {id:event.pointerId,x:event.clientX,y:event.clientY,travel:0};
       canvas.setPointerCapture(event.pointerId);
     };
     const pointerMove = (event: PointerEvent) => {
       if (drag) {
+        if(drag.id!==event.pointerId)return;
         const dx = event.clientX-drag.x, dy = event.clientY-drag.y;
         drag.travel += Math.hypot(dx,dy);
         if (drag.travel >= 5) {
@@ -1090,13 +1130,14 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       }
     };
     const pointerEnd = (event: PointerEvent) => {
-      if (drag && drag.travel < 5) {
+      if (drag?.id!==event.pointerId)return;
+      if (drag.travel < 5) {
         const id = monitorAt(event);
         if (id) activate.current(id);
       }
       drag = undefined;
     };
-    const cancelDrag = () => { drag = undefined; };
+    const cancelDrag = (event:PointerEvent) => { if(drag?.id===event.pointerId)drag=undefined; };
     const activeKeys=['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e'];
     const keyDown=(event:KeyboardEvent)=>{
       const key=event.key.toLowerCase();
@@ -1106,9 +1147,12 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     };
     const keyUp=(e:KeyboardEvent)=>keys.current.delete(e.key.toLowerCase());
     const clear=()=>keys.current.clear();
+    const resetInput=()=>{clear();releaseStick();drag=undefined;};
+    window.addEventListener('resize',resetInput);
+    document.addEventListener('visibilitychange',resetInput);
     const lost=(event:Event)=>{event.preventDefault();setFailed(true);};
     canvas.addEventListener('keydown',keyDown);canvas.addEventListener('keyup',keyUp);
-    canvas.addEventListener('blur',clear);window.addEventListener('blur',clear);
+    canvas.addEventListener('blur',clear);window.addEventListener('blur',resetInput);
     canvas.addEventListener('pointerdown',pointerDown);canvas.addEventListener('pointermove',pointerMove);
     canvas.addEventListener('pointerup',pointerEnd);canvas.addEventListener('pointercancel',cancelDrag);
     canvas.addEventListener('webglcontextlost',lost);
@@ -1158,7 +1202,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       yaw+=(has('arrowleft')-has('arrowright'))*dt*1.65*settings.sensitivity/100;
       pitch=T.MathUtils.clamp(pitch+(has('arrowup')-has('arrowdown'))*dt*1.3*settings.sensitivity/100,-1.1,1.1);
       camera.rotation.set(pitch,yaw,0);
-      const forward=has('w')-has('s'), right=has('d')-has('a');
+      const forward=has('w')-has('s')-stick.current.y, right=has('d')-has('a')+stick.current.x;
       const speed=dt*3.1/Math.max(1,Math.hypot(forward,right));
       const dx=(Math.cos(yaw)*right-Math.sin(yaw)*forward)*speed;
       const dz=(-Math.cos(yaw)*forward-Math.sin(yaw)*right)*speed;
@@ -1284,7 +1328,9 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     return ()=>{
       disposed=true;
       refreshView.current=undefined;
-      renderer.setAnimationLoop(null);resize.disconnect();window.removeEventListener('blur',clear);
+      renderer.setAnimationLoop(null);resize.disconnect();window.removeEventListener('blur',resetInput);
+      window.removeEventListener('resize',resetInput);
+      document.removeEventListener('visibilitychange',resetInput);
       canvas.removeEventListener('webglcontextlost',lost);clear();nearby.current=undefined;
       disposeMeshes(scene);
       patientMixer?.stopAllAction();
@@ -1312,10 +1358,10 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     plan:'Write your assessment in Care Planning'
   }[destination];
   const locationName = location === 'corridor' ? 'Corridor' : clinicRooms.find(room => room.id === location)?.name;
-  return <section ref={shell} className={'walk-clinic' + (expanded ? ' walk-expanded' : '')} aria-label="Walkable clinic">
-    <header className="walk-header"><div className="room-title"><h2><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg>{locationName} <span className="walk-patient-title">· {patient}</span></h2>{failed ? <p>Choose a clinical station below.</p> : <p><span className="walk-keyboard-hint">WASD to walk · Drag to look</span><span className="walk-touch-hint">Hold to walk · Swipe to look</span></p>}</div>
+  return <section ref={shell} data-stick={prefs.stick && !failed} className={'walk-clinic' + (expanded ? ' walk-expanded' : '')} aria-label="Walkable clinic">
+    <header className="walk-header"><div className="room-title"><h2><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg>{locationName} <span className="walk-patient-title">· {patient}</span></h2>{failed ? <p>Choose a clinical station below.</p> : <p><span className="walk-keyboard-hint">WASD to walk · Drag to look</span><span className="walk-touch-hint">{prefs.stick?'Drag stick':'Hold arrows'} to walk · Swipe to look</span></p>}</div>
       <div className="walk-header-actions">
-      {!failed && <ClinicSettings value={prefs} change={changePrefs} saved={saved} clearKeys={()=>keys.current.clear()}/>}
+      {!failed && <ClinicSettings value={prefs} change={changePrefs} saved={saved} clearKeys={()=>{keys.current.clear();releaseStick()}}/>}
       {!failed && <button type="button" className="walk-fullscreen" onClick={() => void toggleFullscreen()}>
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round"><path d={fullScreen||expanded?'M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6':'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6'}/></svg>
         <span className="sr-only">{fullScreen || expanded ? 'Exit fullscreen' : 'Fullscreen'}</span>
@@ -1329,7 +1375,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       <summary>{guided?'How to play':'Room guide'}</summary>
       {guided && !failed && <div className="floor-tutorial">
         <p><strong>1. Find the room.</strong> The gold pointer on the map is you. The mint room is your next stop. Turn until the arrow beside your task points up, then walk forward. If it points down, turn around.</p>
-        <p><strong>2. Move and look.</strong> Hold W to walk, S to back up, and A or D to move sideways. Drag to look around. On a phone, hold the arrows to move and swipe to turn.</p>
+        <p><strong>2. Move and look.</strong> Hold W to walk, S to back up, and A or D to move sideways. Drag to look around. On a phone, {prefs.stick?'drag the lower-left stick':'hold the arrow buttons'} to move and swipe the scene to turn.</p>
         <p><strong>3. Open a station.</strong> Approach the patient or a computer. Press E or use the button below the scene. Select “Explain this step” for help. “Leave monitor” returns you to the room.</p>
         <p><strong>4. Build your case.</strong> Each checkmark records progress. You can revisit a room without losing findings. Open Patient chart at a station to compare your notes.</p>
       </div>}
@@ -1352,10 +1398,17 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
           </div>
           <span className="walk-minimap-player" ref={playerMarker} aria-hidden="true"/>
         </div>
+        {prefs.stick && !toolOpen && <div className="walk-stick" aria-hidden="true"
+          onPointerDown={startStick} onPointerMove={moveStick} onPointerUp={releaseStick}
+          onPointerCancel={releaseStick} onLostPointerCapture={releaseStick}>
+          <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="m44 14 6-6 6 6M44 86l6 6 6-6M14 44l-6 6 6 6M86 44l6 6-6 6"/>
+          </svg><div ref={thumb}/>
+        </div>}
         <div className="walk-prompt" aria-live="polite">{!sceneReady ? 'Loading the clinic…' : guided && destination && (location!==destination || !target) ? <>
           <span className="route-arrow" ref={routeArrow} aria-hidden="true">↑</span>
           <span>{location==='corridor'?roomHint:location!==destination?'Return to the corridor · '+roomHint:location==='consult'?'Walk up to the patient or the consultation computer':'Walk toward the computer to use this station'}</span>
-        </> : target ? <><span className="walk-keyboard-hint">{target.id==='consult' ? 'Select '+patient.split(' ')[0]+' or press E to interview' : 'Press E to open '+target.name}</span><span className="walk-touch-hint">{target.id==='consult' ? 'Tap '+patient.split(' ')[0]+' to interview' : 'Use the station button below'}</span></> : guided && progress.plan ? 'Return to Care Planning to review and submit your draft.' : 'Approach a monitor in any room.'}</div>
+        </> : target ? <><span className="walk-keyboard-hint">{target.id==='consult' ? 'Select '+patient.split(' ')[0]+' or press E to interview' : 'Press E to open '+target.name}</span><span className="walk-touch-hint">{target.id==='consult' ? 'Tap '+patient.split(' ')[0]+' to interview' : 'Tap Use monitor'}</span></> : guided && progress.plan ? 'Return to Care Planning to review and submit your draft.' : 'Approach a monitor in any room.'}</div>
       </div>
     </>}
     {toolOpen && <div className="terminal-view">

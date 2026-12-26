@@ -406,3 +406,112 @@
 }
 .studio .lesson-brief p.skill-targets,.studio .order-card p.result-meaning {font-size:.92rem;line-height:1.42;color:#254e41}
 .studio .order-card p.result-meaning {padding:10px 12px;background:#edf6ef;border-radius:6px}
+
+.walk-stick,.touch-choice {display:none}
+@media(max-width:760px),(pointer:coarse) and (max-width:1024px) {
+ .touch-choice {display:block}
+ .studio .walk-clinic {position:relative}
+ .studio .walk-keyboard-hint {display:none}
+ .studio .walk-touch-hint {display:inline}
+ .studio .walk-stick {
+   position:absolute;z-index:2;bottom:max(18px,env(safe-area-inset-bottom));left:max(16px,env(safe-area-inset-left));
+   display:grid;place-items:center;width:clamp(94px,27vw,116px);aspect-ratio:1;border-radius:50%;
+   background:#0b262a73;border:1px solid #fffc;box-shadow:inset 0 0 12px #051c2333,0 2px 8px #001b1e36;
+   color:white;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none
+ }
+ .walk-stick svg {position:absolute;width:100%;pointer-events:none}
+ .walk-stick>div {width:40%;aspect-ratio:1;pointer-events:none;border-radius:50%;background:#f4fff9e8;border:2px solid white;box-shadow:0 2px 6px #06171a55}
+ .walk-stick:active>div {background:#aff6d5}
+ .studio .walk-clinic[data-stick=true] .walk-prompt {
+   left:10px;right:auto;top:12px;bottom:auto;width:fit-content;max-width:calc(100% - 126px);transform:none;
+   padding:9px 10px;gap:7px;font-size:14px;line-height:1.25;text-align:left
+ }
+ .studio .walk-clinic[data-stick=true] .route-arrow {width:24px;height:24px;font-size:18px}
+ .studio .walk-clinic[data-stick=true] .walk-minimap {top:10px;right:10px;width:106px;transform:none}
+ .studio .walk-clinic[data-stick=true] :is(.walk-move,.walk-look) {display:none}
+ .studio .walk-clinic[data-stick=true] .walk-controls:not([hidden]) {
+   position:absolute;inset:auto max(16px,env(safe-area-inset-right)) max(32px,env(safe-area-inset-bottom)) auto;
+   grid-area:3/1/4/-1;padding:0;background:none;border:0;z-index:2;pointer-events:none
+ }
+ .studio .walk-clinic[data-stick=true] .walk-controls button.primary {
+   min-height:54px;width:auto;margin:0;border-radius:28px;padding:0 18px;pointer-events:auto;
+   border:2px solid white;box-shadow:0 3px 12px #001b1959;font-size:16px
+ }
+ .studio .walk-clinic[data-stick=true]:is(.walk-expanded,:fullscreen) .walk-controls:not([hidden]) {bottom:96px}
+ .studio .walk-clinic[data-stick=true] .clinic-guide:not([open]) {grid-column:1/-1;justify-self:stretch}
+ .studio .walk-clinic .clinic-guide summary {min-height:44px;align-content:center}
+ .studio .walk-clinic .walk-header .room-title p {margin:2px 0 0;font-size:12px}
+ .studio .walk-clinic .walk-header .room-title h2 {font-size:16px}
+ .studio .walk-header .walk-patient-title {display:none}
+ .studio .walk-clinic .walk-header-actions {flex-shrink:0;gap:5px}
+ .studio .walk-clinic .walk-header-actions>.walk-fullscreen {padding:0 10px}
+ .studio .simulation-stage.has-tool .terminal-view {
+   position:fixed;inset:var(--visible-top,0px) 0 auto;height:var(--visible-height,100dvh);width:100%;z-index:1000;
+   grid-template:minmax(0,1fr)/minmax(0,1fr);padding:0 max(env(safe-area-inset-left),env(safe-area-inset-right))
+ }
+ .studio .simulation-stage .clinical-terminal {width:100%;height:100%;max-height:none;border-radius:0;border:0;min-width:0}
+ .studio .clinical-terminal-bar {flex-wrap:nowrap;padding:calc(5px + env(safe-area-inset-top)) 9px 5px;gap:6px}
+ .studio .clinical-terminal-bar>span {min-width:0;font-size:13px;line-height:1.2}
+ .studio .clinical-terminal-bar small {display:none}
+ .studio .clinical-terminal-bar div {flex:none;gap:5px}
+ .studio .clinical-terminal-bar button {min-height:44px;padding:4px 9px;font-size:13px}
+ .studio .clinical-terminal :is(textarea,select,input:not([type=checkbox],[type=radio])) {font-size:16px!important;min-height:46px;max-width:100%}
+ .studio .clinical-terminal :is(.question-starters button,.order-card button,.case-decision button,.checkbox-label,.action-help summary) {min-height:44px;align-content:center}
+ .studio .clinical-terminal .question-starters {justify-content:flex-start;gap:8px;margin:3px 0}
+ .studio .clinical-terminal .question-starters button {font-size:14px;padding:4px 14px}
+ .studio .clinical-terminal .chat-composer {padding:6px 12px max(10px,env(safe-area-inset-bottom))}
+ .studio .clinical-terminal .chat-composer>div:last-child {display:flex;flex-wrap:nowrap;align-items:center;gap:8px}
+ .studio .clinical-terminal .chat-composer>div:last-child>span {max-width:55%;line-height:1.2}
+ .studio .clinical-terminal .simulation-workstation>.action-panel {padding:0;margin:0;min-width:0}
+ .studio .clinical-terminal .workspace-content {padding:8px 14px max(20px,env(safe-area-inset-bottom))}
+ .studio .clinical-terminal fieldset {min-width:0}
+ .studio .clinical-terminal .assessment-form select {white-space:normal;height:auto;line-height:1.4;padding-block:10px}
+ .studio .clinical-terminal .simulation-tool-content {overscroll-behavior:contain}
+ .studio .clinical-terminal .visit-coach summary {min-height:40px;align-content:center;padding:0}
+ .studio .clinical-terminal .visit-coach {padding:8px 12px 2px}
+ .studio .terminal-view[data-typing] :is(.visit-coach,.tool-interview .panel-heading,.question-starters) {display:none}
+ .studio .terminal-view[data-typing] .clinical-terminal .simulation-tool-content .tool-interview {min-height:260px}
+ body:has(.simulation-stage.has-tool) {overflow:hidden}
+}
+@media(max-width:760px){
+ .studio .rail {padding-top:max(8px,env(safe-area-inset-top))}
+ .studio .case-launch-actions {position:sticky;bottom:0;z-index:2;gap:8px;padding:9px 0 max(10px,env(safe-area-inset-bottom));background:var(--paper,#f8f8f3);box-shadow:0 -1px 0 #153d3122}
+ .studio .case-launch-actions .primary {min-height:48px;min-width:0;padding:8px 12px;font-size:16px}
+ .studio .case-launch-actions .motion-favorite {width:48px;height:48px}
+ .studio .case-launch-actions .secondary {min-height:44px;flex-basis:auto}
+ .studio .course-bar button,.studio .arrival-vitals summary {min-height:44px;align-content:center}
+ .studio .lesson-brief {margin:6px 0 10px}
+ .studio .lesson-brief p {font-size:15px}
+ .studio.is-live main {width:100%;padding-inline:7px}
+ .studio.is-live:has([data-stick=true]) {--viewport-height:clamp(285px,calc(100dvh - 286px - env(safe-area-inset-bottom) - env(safe-area-inset-top)),820px)}
+ .studio .walk-clinic .clinic-guide:not([open]) {padding-bottom:env(safe-area-inset-bottom)}
+}
+@media(pointer:coarse) and (max-height:520px) and (orientation:landscape){
+ .studio.is-live:has(.walk-clinic) {--viewport-height:calc(100dvh - 96px - env(safe-area-inset-bottom))}
+ .studio.is-live:has(.walk-clinic) :is(.training-label,.encounter-heading,.simulation-checklist,.rail .brand,.walk-header .room-title p) {display:none}
+ .studio.is-live:has(.walk-clinic) .rail {position:absolute;width:auto;z-index:3;left:max(8px,env(safe-area-inset-left));top:0;background:none;border:0;min-height:0;padding:0}
+ .studio.is-live:has(.walk-clinic) .rail nav .nav-item:not(:first-child) {display:none}
+ .studio.is-live:has(.walk-clinic) .rail nav .nav-item:first-child {color:white;border:0;min-height:50px}
+ .studio.is-live:has(.walk-clinic) main {padding:0;width:100%}
+ .studio.is-live .walk-clinic .walk-header {padding:3px max(10px,env(safe-area-inset-right)) 3px calc(84px + env(safe-area-inset-left))}
+ .studio .walk-clinic .walk-header-actions>.walk-fullscreen {min-height:44px}
+ .studio .walk-clinic .clinic-guide {padding-left:max(12px,env(safe-area-inset-left))}
+ .studio .walk-clinic[data-stick=true] .walk-controls:not([hidden]) {grid-area:3/1/4/-1}
+ .studio .walk-clinic .walk-stick {width:94px;bottom:10px}
+ .studio .clinical-terminal .visit-coach {max-height:27%;font-size:13px}
+ .studio .clinical-terminal .tool-interview :is(.panel-heading,.timeline-filters) {display:none}
+ .studio .clinical-terminal .tool-interview .chat-composer {padding:6px 12px}
+}
+@media(pointer:coarse) and (min-width:960px) and (max-width:1024px){
+ .studio .walk-clinic[data-stick=true] .walk-controls:not([hidden]) {grid-row:2/3}
+}
+@media(max-width:760px),(pointer:coarse) and (max-width:1024px){
+ .studio .walk-clinic .walk-prompt {pointer-events:none}
+ .studio .walk-clinic:is(.walk-expanded,:fullscreen) .walk-header {padding-top:max(6px,env(safe-area-inset-top))}
+ .studio .clinical-terminal .visit-coach {flex-shrink:0}
+ .studio .clinical-terminal .tool-interview .chat-composer textarea {font-size:16px!important}
+ .studio .clinical-terminal .action-panel .case-decision button {font-size:15px;line-height:1.35}
+}
+@media(max-height:500px) and (max-width:760px) and (orientation:portrait){
+ .studio .terminal-view:focus-within .clinical-terminal:has(textarea:focus) :is(.visit-coach,.panel-heading,.question-starters){display:none}
+}
