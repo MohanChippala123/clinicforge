@@ -23,7 +23,8 @@ import { makeConsultationSuite } from './consultationSuite';
 import { makeServiceRooms } from './clinicEquipment';
 import { detailTexture } from './clinicDetailTextures';
 import { makeSeatedPatient } from './seatedPatient';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { NoticeToast } from './interactionMotion';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { clinicSurface } from './clinicSurfaces';
@@ -53,6 +54,8 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
   const viewport=useRef<HTMLDivElement>(null);
   const shell=useRef<HTMLElement>(null);
   const [prefs,setPrefs]=useState(loadPreferences);
+  const [graphicsTip,setGraphicsTip]=useState<string|null>(null);
+  const dismissTip=useCallback(()=>setGraphicsTip(null),[]);
   const [saved,setSaved]=useState(true);
   const currentPrefs=useRef(prefs);
   const refreshView=useRef<(()=>void)|undefined>(undefined);
@@ -1331,6 +1334,13 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
         if (!drewFirstFrame) {
           drewFirstFrame = true;
           setSceneReady(true);
+          const tipKey='preclinic.graphics-tip.v1';
+          try {
+            if(!sessionStorage.getItem(tipKey)){
+              setGraphicsTip('Match graphics to your computer in Settings → Graphics. Choose Low for smoother play or High for more detail.');
+              sessionStorage.setItem(tipKey,'seen');
+            }
+          } catch { /* Private browsing may disable storage. */ }
         }
       }
     });
@@ -1368,9 +1378,10 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
   }[destination];
   const locationName = location === 'corridor' ? 'Corridor' : clinicRooms.find(room => room.id === location)?.name;
   return <section ref={shell} data-stick={prefs.stick && !failed} className={'walk-clinic' + (expanded ? ' walk-expanded' : '')} aria-label="Walkable clinic">
+    <NoticeToast message={graphicsTip} onClose={dismissTip}/>
     <header className="walk-header"><div className="room-title"><h2><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg>{locationName} <span className="walk-patient-title">· {patient}</span></h2>{failed ? <p>Choose a clinical station below.</p> : <p><span className="walk-keyboard-hint">WASD to walk · Drag to look</span><span className="walk-touch-hint">{prefs.stick?'Drag stick':'Hold arrows'} to walk · Swipe to look</span></p>}</div>
       <div className="walk-header-actions">
-      {!failed && <ClinicSettings value={prefs} change={changePrefs} saved={saved} clearKeys={()=>{keys.current.clear();releaseStick()}}/>}
+      {!failed && <ClinicSettings value={prefs} change={changePrefs} saved={saved} clearKeys={()=>{keys.current.clear();releaseStick();dismissTip()}}/>}
       {!failed && <button type="button" className="walk-fullscreen" onClick={() => void toggleFullscreen()}>
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round"><path d={fullScreen||expanded?'M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6':'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6'}/></svg>
         <span className="sr-only">{fullScreen || expanded ? 'Exit fullscreen' : 'Fullscreen'}</span>
