@@ -24,7 +24,7 @@
 .sim-settings legend{float:left;width:100%;font-size:16px;font-weight:700;margin:0 0 6px;padding:0}
 .sim-settings legend+*{clear:both}
 .studio .sim-settings .sim-body p{display:block;color:#49655d;font-size:13px;line-height:1.4;margin:8px 0}
-.sim-settings .sim-modes{display:grid;grid-template-columns:1.25fr 1fr 1fr;background:#e8eee9;border-radius:8px;padding:3px}
+.sim-settings .sim-modes{display:grid;grid-template-columns:repeat(3,1fr);background:#e8eee9;border-radius:8px;padding:3px}
 .studio .sim-settings .sim-modes button{font-size:clamp(12px,3.5vw,14px);padding:6px 2px;line-height:1.4}
 .sim-modes small{display:block;font-weight:400;font-variant-numeric:tabular-nums}
 .studio .sim-settings button[aria-pressed=true],.studio .sim-settings .sim-footer button:last-child{color:white;background:#12614e}

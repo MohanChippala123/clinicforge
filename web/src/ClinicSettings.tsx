@@ -10,7 +10,7 @@ export function loadPreferences(): Preferences {
     const p = JSON.parse(localStorage.getItem(storageKey) || '{}');
     const valid = (n:number,min:number,max:number) => Number.isInteger(n) && n>=min && n<=max;
     return {
-      scale:[65,80,100].includes(p.scale)?p.scale:100,
+      scale:p.scale===65?65:p.scale===125?125:100,
       fps:[30,60].includes(p.fps)?p.fps:0,
       fov:valid(p.fov,50,90)?p.fov:64,
       sensitivity:valid(p.sensitivity,25,200)?p.sensitivity:100,
@@ -43,11 +43,11 @@ export function ClinicSettings({value,change,clearKeys,saved}:{
         <button type="button" aria-label="Close settings" onClick={()=>panel.current?.close()}>×</button></div>
       <div className="sim-body">
         <fieldset><legend>Graphics</legend>
-          <div className="sim-modes" role="group" aria-label="Render resolution">
-            {([[65,'Performance'],[80,'Balanced'],[100,'Quality']] as const).map(([scale,title])=>
-              <button type="button" key={scale} aria-pressed={value.scale===scale} onClick={()=>set({scale})}>{title}<small>{scale}%</small></button>)}
+          <div className="sim-modes" role="group" aria-label="Graphics quality">
+            {([[65,'Low'],[100,'Medium'],[125,'High']] as const).map(([scale,title])=>
+              <button type="button" key={scale} aria-pressed={value.scale===scale} onClick={()=>set({scale})}>{title}</button>)}
           </div>
-          <p>Render scale changes 3D resolution only. Text stays sharp.</p>
+          <p aria-live="polite">{value.scale===125?'Sharper edges, soft floor reflections and richer daylight. Uses more GPU power.':value.scale===65?'Lower 3D resolution for smoother movement. Interface text stays sharp.':'Original resolution and lighting. Recommended for everyday play.'}</p>
           <label className="sim-option">Frame limit<select value={value.fps} onChange={e=>set({fps:Number(e.target.value)})}>
             <option value="0">Display refresh</option><option value="60">60 FPS</option><option value="30">30 FPS</option></select></label>
           {slider('fov','Field of view',50,90,'°')}

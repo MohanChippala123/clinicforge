@@ -159,12 +159,60 @@ const contactLighting = `
   reflectedLight.indirectDiffuse += material.diffuseContribution * vec3(.13,.17,.21) * bounce;
   reflectedLight.indirectDiffuse += material.diffuseContribution * vec3(.32,.42,.54) * sky * reach * access;
   reflectedLight.directSpecular *= (1.0 - 0.48 * enclosure) * mix(1., contact, floorWeight);
+  if (clinicDetail) {
+    // Blend near-surface and broad occlusion at the baked probe spacing.
+    vec3 stepUV = worldNormal.xzy * vec3(.0052,.0052,.025);
+    float closeAO = texture(clinicProbes, probeUV - stepUV).r;
+    float broadAO = texture(clinicProbes, probeUV + stepUV * 1.6).r;
+    float cavity = smoothstep(.16,.81,closeAO*.65 + broadAO*.35);
+    visibility *= 1. - .32*cavity;
+    // Cool window light and warmer diffuse light returned by the floor.
+    float daylight = sky * reach * access * roomWeight;
+    reflectedLight.indirectDiffuse += material.diffuseContribution * (
+      vec3(.34,.48,.66)*daylight + vec3(.115,.084,.052)*
+      (1.-smoothstep(.0,2.4,height))*max(0.,.55-worldNormal.y));
+    // Trace a slanted patch of daylight back to each window. Widen the
+    // penumbra as the receiving surface moves away from the glazing.
+    if (roomWeight > .0 && access > .01) {
+      float travel=max(0.,7.3-abs(surface.x));
+      float slant=sign(surface.z)*.34;
+      vec2 pane=surface.zy+travel*vec2(slant,.58)-vec2(windowZ,1.85);
+      float spread=.045+.055*travel;
+      vec2 halfPane=vec2(surface.x<.0 && surface.z>.0 ? 1.58 : 1.12,.77);
+      vec2 opening=1.-smoothstep(halfPane-spread,halfPane+spread,abs(pane));
+      float frame=1.-.56*(1.-smoothstep(.0,.035+spread,abs(abs(pane.x)-halfPane.x/3.)));
+      float incidence=max(0.,dot(worldNormal,normalize(vec3(sign(surface.x),.58,slant))));
+      float sun=opening.x*opening.y*frame*incidence*roomWeight*access;
+      reflectedLight.directDiffuse += material.diffuseContribution * vec3(1.18,1.01,.77)*sun;
+    }
+    if (floorWeight > .0 && worldNormal.y > .8) {
+      // Intersect the reflected view ray with the room's window or hall
+      // fixtures. Broad edges represent the rough terrazzo finish.
+      vec3 ray = reflect(normalize(surface-cameraPosition),worldNormal);
+      float sheen = pow(1.-clamp(ray.y,0.,1.),3.);
+      vec3 gloss=vec3(0.);
+      if (roomWeight>.0 && ray.x*sign(surface.x)>.05) {
+        float distanceX=toWindow.x/ray.x;
+        vec2 hit=(surface+ray*distanceX).zy-vec2(windowZ,1.87);
+        float blur=.16+.105*abs(distanceX);
+        vec2 mask=1.-smoothstep(vec2(1.12,.78)-blur,vec2(1.12,.78)+blur,abs(hit));
+        gloss=vec3(.28,.38,.52)*mask.x*mask.y*access*roomWeight;
+      }
+      if (abs(surface.x)<1.65 && ray.y>.08) {
+        vec2 hit=surface.xz+ray.xz*(2.94/ray.y);
+        float panel=abs(mod(hit.y,4.)-2.);
+        gloss+=vec3(.13,.145,.15)*(1.-smoothstep(.05,.72,abs(hit.x)))*
+          (1.-smoothstep(.2,1.35,panel))*(1.-smoothstep(7.,8.,abs(hit.y)))*exposure.a;
+      }
+      reflectedLight.indirectSpecular+=gloss*(.23+sheen)*floorWeight*contact;
+    }
+  }
   reflectedLight.indirectDiffuse *= mix(0.20, 1.0, visibility);
   reflectedLight.indirectSpecular *= mix(0.45, 1.0, visibility);
   reflectedLight.directDiffuse *= mix(0.29, 1.0, visibility);
 `;
 
-export function skipUnlitShading(root: T.Object3D, contactMap?: T.Texture, probes?: T.Data3DTexture, shadows?: T.Data3DTexture) {
+export function skipUnlitShading(root: T.Object3D, contactMap?: T.Texture, probes?: T.Data3DTexture, shadows?: T.Data3DTexture, detailedLight = new T.Uniform(false)) {
   const materials = new Set<T.MeshStandardMaterial>();
   root.traverseVisible(object => {
     if (!(object instanceof T.Mesh)) return;
@@ -178,10 +226,11 @@ export function skipUnlitShading(root: T.Object3D, contactMap?: T.Texture, probe
     material.customProgramCacheKey = () => contactMap ? 'clinic-contact' : 'clinic-standard';
     material.onBeforeCompile = shader => {
       if (contactMap && probes && shadows) {
+        shader.uniforms.clinicDetail = detailedLight;
         shader.uniforms.fixtureShadows = {value: shadows};
         shader.uniforms.clinicProbes = {value: probes};
         shader.uniforms.clinicContact = {value: contactMap};
-        shader.fragmentShader = 'uniform highp sampler3D fixtureShadows, clinicProbes; uniform sampler2D clinicContact;\n' + shader.fragmentShader
+        shader.fragmentShader = 'uniform bool clinicDetail; uniform highp sampler3D fixtureShadows, clinicProbes; uniform sampler2D clinicContact;\n' + shader.fragmentShader
           .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + contactLighting);
       }
       shader.fragmentShader = shader.fragmentShader

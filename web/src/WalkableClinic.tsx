@@ -190,6 +190,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     renderer.shadowMap.type = T.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
+    const detailedLight=new T.Uniform(currentPrefs.current.scale===125);
     const scene=new T.Scene();
     scene.background=new T.Color(0xe3ebe6);
     let reflectionProbe: T.WebGLRenderTarget | undefined;
@@ -1061,7 +1062,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       const probes = loadRoomProbes(() => { needsDraw = true; });
       const shadows = loadRoomProbes(() => { needsDraw = true; }, true);
       textures.push(probes, shadows);
-      skipUnlitShading(scene, contactMap, probes, shadows);
+      skipUnlitShading(scene, contactMap, probes, shadows, detailedLight);
       boundClockTransmission(renderer,scene);
       renderer.shadowMap.needsUpdate = true;
       needsDraw = true;
@@ -1160,9 +1161,15 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     const sizeDrawingBuffer = () => {
       const width = host.clientWidth;
       const height = Math.max(1,host.clientHeight);
-      const pixelBudgetScale = Math.sqrt(2_073_600 / Math.max(1,width*height));
-      const nativeScale = Math.min(window.devicePixelRatio,1.5,pixelBudgetScale);
-      renderer.setDrawingBufferSize(width,height,nativeScale*currentPrefs.current.scale/100);
+      const scale=currentPrefs.current.scale;
+      detailedLight.value=scale===125;
+      const high=detailedLight.value;
+      const budget=high?3_686_400:2_073_600;
+      const pixels=Math.sqrt(budget/Math.max(1,width*height));
+      const ratio=high?Math.min(2,window.devicePixelRatio*1.25,pixels)
+        :Math.min(window.devicePixelRatio,1.5,pixels)*scale/100;
+      if(canvas.width!==Math.floor(width*ratio)||canvas.height!==Math.floor(height*ratio))
+        renderer.setDrawingBufferSize(width,height,ratio);
     };
     const updateView=()=>{
       const width = host.clientWidth;
