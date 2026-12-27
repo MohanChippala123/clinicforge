@@ -11,7 +11,7 @@ const patientModels: Record<string,string> = {
 const alexAsset = new URL('./assets/alex-seated.glb', import.meta.url).href;
 const roomAsset = new URL('./assets/consultation-room.glb', import.meta.url).href;
 import { refineFurniture } from './furnitureFinish';
-import { refinePatient, fitSeatedPose } from './patientFinish';
+import { loadPatientShading, refinePatient, fitSeatedPose } from './patientFinish';
 import { refineWindows } from './clinicWindows';
 import { refineFinishes } from './clinicFinishes';
 import { refineDetails, terminalDisplay } from './clinicDetails';
@@ -929,12 +929,13 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     textures.push(contactMap);
     // The clinic contains Alex. Load just the selected replacement alongside it.
     const loader=new GLTFLoader();
+    const shading=loadPatientShading(patient);
     const selected=patientModels[patient] ? loader.loadAsync(patientAsset).catch(error=>{
       console.warn('Patient unavailable',error);
       return null;
     }) : Promise.resolve(null);
     loader.load(authoredClinicAsset, async ({scene: authored, animations}) => {
-      const replacement=await selected;
+      const [replacement,bake]=await Promise.all([selected,shading]);
       if (disposed) { disposeMeshes(authored); if(replacement) disposeMeshes(replacement.scene); return; }
       if(replacement) {
         const original=authored.getObjectByName('Armature');
@@ -1005,10 +1006,10 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
           object.shadow.normalBias = .009;
         }
       });
-      if (!replacement) refinePatient(authored);
+      refinePatient(replacement?.scene ?? authored,!!replacement,bake);
       // The seated clip stays inside the chair footprint. Give the moving
       // head and limbs clearance while culling the rig outside the view.
-      const seated = authored.getObjectByName('char1');
+      const seated = authored.getObjectByProperty('isSkinnedMesh',true);
       if (seated instanceof T.SkinnedMesh) {
         seated.updateWorldMatrix(true, true);
         seated.boundingSphere = new T.Sphere(new T.Vector3(-5.99, .85, 2.5), 1.45)

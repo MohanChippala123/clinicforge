@@ -148,7 +148,14 @@ const contactLighting = `
   vec3 toWindow = vec3(sign(clinicPosition.x) * 7.3, 1.93, windowZ) - clinicPosition;
   float sky = max(0., dot(worldNormal, normalize(toWindow)));
   float reach = 1. - smoothstep(0.5, 5.4, length(toWindow));
-  float access = exposure.r;
+  float access = exposure.r * roomWeight;
+  // Diffuse floor return warms undersides, while window spill wraps around
+  // curved surfaces. Reuse the existing visibility samples in all presets.
+  float floorReturn = (1. - smoothstep(.0,2.45,height)) * max(0.,.55-worldNormal.y);
+  float wrap = max(0.,.35+.65*dot(worldNormal,normalize(toWindow)));
+  reflectedLight.indirectDiffuse += material.diffuseContribution * (
+    vec3(.135,.098,.067)*floorReturn*(1.-enclosure) +
+    vec3(.16,.21,.27)*reach*access*wrap);
   // Fade the broad fixture contribution on ceiling surfaces facing down.
   // Keep the luminous panels themselves emissive.
   float ceiling = smoothstep(2.70,2.94,height) * max(0.,-worldNormal.y);
@@ -169,8 +176,9 @@ const contactLighting = `
     // Cool window light and warmer diffuse light returned by the floor.
     float daylight = sky * reach * access * roomWeight;
     reflectedLight.indirectDiffuse += material.diffuseContribution * (
-      vec3(.34,.48,.66)*daylight + vec3(.115,.084,.052)*
+      vec3(.27,.36,.48)*daylight + vec3(.045,.034,.022)*
       (1.-smoothstep(.0,2.4,height))*max(0.,.55-worldNormal.y));
+  }
     // Trace a slanted patch of daylight back to each window. Widen the
     // penumbra as the receiving surface moves away from the glazing.
     if (roomWeight > .0 && access > .01) {
@@ -185,6 +193,7 @@ const contactLighting = `
       float sun=opening.x*opening.y*frame*incidence*roomWeight*access;
       reflectedLight.directDiffuse += material.diffuseContribution * vec3(1.18,1.01,.77)*sun;
     }
+  if (clinicDetail) {
     if (floorWeight > .0 && worldNormal.y > .8) {
       // Intersect the reflected view ray with the room's window or hall
       // fixtures. Broad edges represent the rough terrazzo finish.

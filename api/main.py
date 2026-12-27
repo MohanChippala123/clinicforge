@@ -19,8 +19,8 @@ ALLOWED_ORIGINS={BASE, *['https://'+host for name in ('VERCEL_URL','VERCEL_PROJE
 if os.getenv('VERCEL') and not DATABASE_URL:
  raise RuntimeError('Vercel requires a durable PostgreSQL DATABASE_URL. Local SQLite is not supported on Vercel.')
 if os.getenv('APP_MODE','fixture') != 'fixture':
- raise RuntimeError('Only APP_MODE=fixture is implemented. Live inference is not configured.')
-app=FastAPI(title='PreClinic fixture API',version='0.1.0')
+ raise RuntimeError('APP_MODE must be fixture for authored case evaluation. Configure patient routing separately.')
+app=FastAPI(title='PreClinic API',version='0.1.0')
 def uid():return str(uuid.uuid4())
 def now():return datetime.now(timezone.utc).isoformat()
 def connect():
@@ -105,10 +105,13 @@ async def invalid(request,exc):return await http_error(request,HTTPException(422
 @app.exception_handler(Exception)
 async def internal_error(request,exc):
  return JSONResponse(status_code=500,content={'code':'internal_error','message':'The service could not complete this request. Your saved attempt can be reopened.','retryable':True,'requestId':getattr(request.state,'request_id','unknown')})
+def routing_status():
+ provider = 'groq' if os.getenv('GROQ_API_KEY') else 'local' if model_url() else 'rules'
+ return {'mode':'hybrid' if provider!='rules' else 'fixture','patientRouter':provider,'patientAnswers':'authored'}
 @app.get('/ready')
 def readiness():
  with connect() as db:db.execute('SELECT 1').fetchone()
- return {'status':'ready','mode':'fixture','database':'available'}
+ return {'status':'ready',**routing_status(),'database':'available'}
 def load(db,eid,request):
  row=db.execute('SELECT state FROM encounters WHERE id=? AND owner=?',(eid,request.state.session)).fetchone()
  if not row:raise HTTPException(404,'Encounter not found for this session.')
@@ -135,7 +138,7 @@ def capabilities():
  model = GROQ_MODEL if os.getenv('GROQ_API_KEY') else 'Qwen2.5-0.5B-Instruct'
  notice = (f'{model} identifies question topics. All four patients use authored replies with a rule-based fallback.'
            if model_enabled else 'Demo mode: deterministic patient responses and draft simulation feedback.')
- return {'mode':'fixture','text':True,'voice':False,'liveInference':model_enabled,'notice':notice}
+ return {**routing_status(),'text':True,'voice':False,'liveInference':model_enabled,'notice':notice}
 @app.get('/cases',response_model=list[PublicCase])
 def cases():return [card(item) for item in CASES.values()]
 @app.get('/cases/{case_id}/brief',response_model=Brief)

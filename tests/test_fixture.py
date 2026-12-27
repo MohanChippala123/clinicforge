@@ -641,3 +641,27 @@ def test_course_interview_keeps_credit_separate_from_social_turns(client):
     facts=[v for v in e['events'] if v['type']=='fact_disclosed']
     assert [v['payload']['itemId'] for v in facts]==['timeline','impact']
     assert facts[0]['sourceEventIds']==facts[1]['sourceEventIds']
+
+
+def test_patient_routing_is_separate_from_authored_answers(client, monkeypatch):
+    monkeypatch.delenv('CLINICFORGE_ENABLE_MODEL_ROUTER', raising=False)
+    monkeypatch.delenv('GROQ_API_KEY', raising=False)
+    for key, mode, router in [(None,'fixture','rules'),('test-only','hybrid','groq')]:
+        if key:
+            monkeypatch.setenv('GROQ_API_KEY',key)
+        for endpoint in ['/ready','/capabilities']:
+            state=client.get(endpoint).json()
+            assert (state['mode'],state['patientRouter'],state['patientAnswers'])==(mode,router,'authored')
+
+
+def test_router_preserves_progressive_answer_context(monkeypatch):
+    from api import patient_model
+    monkeypatch.setenv('GROQ_API_KEY','test-only')
+    def route(url,question,**kwargs):
+        assert kwargs['previous_topics']==('timeline',)
+        return ['timeline']
+    monkeypatch.setattr(patient_model,'route_with_model',route)
+    encounter={'caseId':'sleep-01','events':[
+        {'type':'patient_utterance_final'}, {'type':'fact_disclosed','payload':{'itemId':'timeline'}}]}
+    history=[{'role':'assistant','content':'A shorter answer.'}]
+    assert patient_model.conversational_reply(encounter,'Was that recent?',history)[2]=='groq_topic_router'

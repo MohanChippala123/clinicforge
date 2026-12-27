@@ -57,7 +57,7 @@ def route_with_model(
     if case is not None:
         routes = {'0': (None, 'Unrelated or unknown')}
         routes.update({str(i): (f['id'], f['text']) for i,f in enumerate(case['facts'],1)})
-        routes['8'] = ('opening', case['opening']['complaint'])
+        routes[str(len(routes))] = ('opening', case['opening']['complaint'])
         system = (
             'Select relevant replies to this conversational question for fictional patient '
             +case['opening']['name']+'. Only choose a reply that addresses the specific question. '
@@ -89,7 +89,8 @@ def route_with_model(
         if case is not None:
             system+='Return up to two topics when the learner asks two questions. Understand shorthand, casual wording and follow-ups.'
             if previous_topics:
-                question_data['previous_topics']=previous_topics
+                question_data['previous_topics']=tuple(code for code,(topic,_) in routes.items() if topic in previous_topics)
+                system+=' Previous topics are reply numbers from the last turn. Use them only to resolve references.'
         elif previous_topics:
             question_data['previous_topics'] = previous_topics
             system += (
@@ -208,7 +209,7 @@ def patient_reply(question: str, history: list[dict] | None = None) -> tuple[str
     return ' '.join(answers) or UNKNOWN, [topic for topic in topics if topic != 'opening'], source
 
 
-def interview_reply(case, question, history):
+def interview_reply(case, question, history, disclosed=()):
     from .providers import FixturePatient
     try:
         if case['id']==CASE['id']:
@@ -221,7 +222,7 @@ def interview_reply(case, question, history):
         if url and not INJECTION.search(question.casefold()):
             key=os.getenv('GROQ_API_KEY')
             answers={f['id']:f['text'] for f in case['facts']}
-            previous=tuple(i for i,text in answers.items() if history and text in history[-1]['content'])
+            previous=disclosed or tuple(i for i,text in answers.items() if history and text in history[-1]['content'])
             choices=route_with_model(url,question,groq_key=key,previous_topics=previous,case=case)
             if choices:
                 topic=choices[0]
@@ -328,7 +329,14 @@ def conversational_reply(encounter, message, history):
     focused=None if paired else gameplay.follow_up(encounter,q)
     if focused:
         return *focused,'case_rules'
-    text,facts,source=interview_reply(case,q,history)
+    # Progressive answers may use different wording than the original fact.
+    # Carry only the immediately preceding patient turn into the router.
+    disclosed=[]
+    for item in reversed(encounter['events']):
+        if item['type']=='patient_utterance_final': break
+        if item['type']=='fact_disclosed': disclosed.append(item['payload']['itemId'])
+        else: break
+    text,facts,source=interview_reply(case,q,history,tuple(reversed(disclosed)))
     if not facts:
         if text==UNKNOWN or text.startswith('I am not sure'):
             if history:
