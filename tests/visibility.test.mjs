@@ -94,3 +94,12 @@ test('High restores hidden fixtures and switching back reculls an unchanged view
   cull(camera,true);
   assert.equal(camera.layers.mask,restricted);
 });
+
+test('the overlay counts excluded static fixtures on cached and uncached frames',()=>{
+  const {camera,rooms,cull}=clinic();
+  camera.lookAt(rooms[0].position);
+  assert.equal(cull(camera,true),3);
+  assert.equal(cull(camera,true),3);
+  assert.equal(cull(camera,false),0);
+  assert.equal(cull(camera,true),3);
+});

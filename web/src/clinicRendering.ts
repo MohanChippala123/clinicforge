@@ -342,6 +342,8 @@ export function prepareClinicRendering(scene: T.Scene, clickableScreens: Readonl
   const lastProjection = new T.Matrix4();
   let firstPass = true;
   let visibleLayers = 1;
+  const total = groups.reduce((n, group) => n + group.fixtures.length, 0);
+  let culled = 0;
   let cullingActive = false;
   return (camera: T.PerspectiveCamera, enabled = true) => {
     // The first draw builds the static shadow map with every caster.
@@ -356,19 +358,20 @@ export function prepareClinicRendering(scene: T.Scene, clickableScreens: Readonl
         cullingActive = false;
       }
       camera.layers.enableAll();
-      return;
+      return 0;
     }
     camera.updateMatrixWorld();
     projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     if (cullingActive && projection.equals(lastProjection)) {
       camera.layers.mask = visibleLayers;
-      return;
+      return culled;
     }
     cullingActive = true;
     lastProjection.copy(projection);
     frustum.setFromProjectionMatrix(projection);
     const position = camera.position;
     visibleLayers = 1;
+    culled = total;
     for (let layer = 0; layer < groups.length; layer++) {
       if (layer) {
         const bounds = roomBounds[layer - 1];
@@ -391,9 +394,11 @@ export function prepareClinicRendering(scene: T.Scene, clickableScreens: Readonl
             || behindCorridorWall(position, box, division);
         }
         mesh.layers.mask = !fixture.blocked && frustum.intersectsBox(box) ? mask : 0;
+        if (mesh.layers.mask) culled--;
       }
     }
     camera.layers.mask = visibleLayers;
+    return culled;
   };
 }
 

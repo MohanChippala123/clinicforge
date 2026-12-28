@@ -1,3 +1,4 @@
+import {clinicStats} from './clinicStats';
 import {ClinicSettings, loadPreferences, storageKey, type Preferences} from './ClinicSettings';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -51,6 +52,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
   progress: {interview:boolean; exam:boolean; tests:boolean; plan:boolean};
   children: ReactNode;
 }) {
+  const statsPanel=useRef<HTMLDivElement>(null);
   const viewport=useRef<HTMLDivElement>(null);
   const shell=useRef<HTMLElement>(null);
   const [prefs,setPrefs]=useState(loadPreferences);
@@ -1162,6 +1164,13 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     canvas.addEventListener('pointerdown',pointerDown);canvas.addEventListener('pointermove',pointerMove);
     canvas.addEventListener('pointerup',pointerEnd);canvas.addEventListener('pointercancel',cancelDrag);
     canvas.addEventListener('webglcontextlost',lost);
+    const shortcut=(event:KeyboardEvent)=>{
+      if(event.key!=='F3' || event.ctrlKey || event.altKey || event.metaKey || wasToolOpen.current)return;
+      event.preventDefault();
+      if(!event.repeat)changePrefs({...currentPrefs.current,stats:!currentPrefs.current.stats});
+    };
+    window.addEventListener('keydown',shortcut);
+    let stats:ReturnType<typeof clinicStats>|undefined;
     let needsDraw=true;
     const sizeDrawingBuffer = () => {
       const width = host.clientWidth;
@@ -1214,6 +1223,13 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     let due=0;
     renderer.setAnimationLoop((time)=>{
       const settings=currentPrefs.current;
+      if(settings.stats && statsPanel.current){
+        stats ??= clinicStats(renderer,statsPanel.current);
+        stats.tick(time);
+      } else if(stats){
+        stats.dispose();
+        stats=undefined;
+      }
       if(settings.fps){
         const interval=1000/settings.fps;
         if(time+.5<due)return;
@@ -1336,13 +1352,16 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       }
       if (needsDraw && !authoredPending) {
         const viewCamera = openStation ? terminalCamera : camera;
-        cullRooms?.(viewCamera, currentPrefs.current.scale !== 125);
+        const enabled=settings.scale!==125 && settings.culling && !!cullRooms;
+        const culled=cullRooms?.(viewCamera, enabled) ?? 0;
         if (patientMixer && animatePatient) {
           camera.updateMatrixWorld();
           patientProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
           patientInView = patientView.setFromProjectionMatrix(patientProjection).intersectsBox(patientBounds);
         }
+        const sampled=stats?.begin(time) ?? false;
         renderer.render(scene, viewCamera);
+        stats?.end(sampled,culled,enabled);
         needsDraw = false;
         if (!drewFirstFrame) {
           drewFirstFrame = true;
@@ -1358,6 +1377,8 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       }
     });
     return ()=>{
+      window.removeEventListener('keydown',shortcut);
+      stats?.dispose();
       travel.current=null;
       disposed=true;
       refreshView.current=undefined;
@@ -1426,6 +1447,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       {clinicRooms.map(room=><button className="walk-fullscreen" key={room.id} onClick={()=>activate.current(room.id)}>{room.name}</button>)}
     </div> : <>
       <div className="walk-screen" inert={toolOpen}><div className="walk-viewport" ref={viewport}/><div style={{display:prefs.reticle?undefined:"none"}} className="walk-reticle" aria-hidden="true">+</div>
+        <div ref={statsPanel} className="clinic-stats" hidden={!prefs.stats || toolOpen} aria-label="Rendering statistics"/>
         <div style={{display:prefs.map?undefined:"none"}} className="walk-minimap" role="img" aria-label={'Clinic minimap. Current location: '+locationName}>
           <div className="walk-minimap-plan" data-next={destination} aria-hidden="true">
             <span className={location==='lab'?'here':''} title="Diagnostics Lab">Lab</span>

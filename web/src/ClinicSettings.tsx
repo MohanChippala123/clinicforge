@@ -1,7 +1,7 @@
 import {useRef} from 'react';
 import './clinicSettings.css';
 
-export const defaults = {scale:100, fps:0, fov:64, sensitivity:100, invert:false, map:true, reticle:true, still:false, stick:true};
+export const defaults = {stats:false,culling:true,scale:100, fps:0, fov:64, sensitivity:100, invert:false, map:true, reticle:true, still:false, stick:true};
 export type Preferences = typeof defaults;
 export const storageKey = 'preclinic.simulation.v1';
 
@@ -10,6 +10,7 @@ export function loadPreferences(): Preferences {
     const p = JSON.parse(localStorage.getItem(storageKey) || '{}');
     const valid = (n:number,min:number,max:number) => Number.isInteger(n) && n>=min && n<=max;
     return {
+      stats:p.stats===true,culling:p.culling!==false,
       scale:p.scale===65?65:p.scale===125?125:defaults.scale,
       fps:[30,60].includes(p.fps)?p.fps:0,
       fov:valid(p.fov,50,90)?p.fov:64,
@@ -28,7 +29,7 @@ export function ClinicSettings({value,change,clearKeys,saved}:{
     <label className="sim-range"><span>{name}</span><output>{value[key]}{unit}</output>
       <input aria-label={name} type="range" min={min} max={max} step={key==='fov'?1:5}
         value={value[key]} onChange={e=>set({[key]:e.target.valueAsNumber})}/></label>;
-  const toggle=(key:'map'|'reticle'|'invert'|'still'|'stick',name:string)=>
+  const toggle=(key:'stats'|'map'|'reticle'|'invert'|'still'|'stick',name:string)=>
     <label className="sim-option">{name}<input type="checkbox" role="switch" checked={value[key]}
       onChange={e=>set({[key]:e.target.checked})}/></label>;
   return <>
@@ -50,6 +51,13 @@ export function ClinicSettings({value,change,clearKeys,saved}:{
           <p aria-live="polite">{value.scale===125?'Sharper edges, soft floor reflections and richer daylight. Uses more GPU power.':value.scale===65?'Lower 3D resolution for smoother movement. Interface text stays sharp.':'Medium is the default. Choose Low if your computer struggles or High for more detail.'}</p>
           <label className="sim-option">Frame limit<select value={value.fps} onChange={e=>set({fps:Number(e.target.value)})}>
             <option value="0">Display refresh</option><option value="60">60 FPS</option><option value="30">30 FPS</option></select></label>
+          {toggle('stats','Performance overlay (F3)')}
+          <label className="sim-option">Frustum culling
+            <input type="checkbox" role="switch" disabled={value.scale===125}
+              checked={value.scale!==125 && value.culling}
+              onChange={e=>set({culling:e.target.checked})}/>
+          </label>
+          <p>{value.scale===125?'Culling stays off on High.':'Skip rooms and objects outside your view. Applies to Low and Medium.'}</p>
           {slider('fov','Field of view',50,90,'°')}
         </fieldset>
         <fieldset><legend>Camera &amp; controls</legend>
