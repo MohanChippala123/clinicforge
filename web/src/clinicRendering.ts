@@ -321,55 +321,69 @@ export function prepareClinicRendering(scene: T.Scene, clickableScreens: Readonl
 
   // A doorway can expose a sliver of a room while the partition still
   // obscures most of its furniture. Test the static batches individually.
-  const fixtures: {mesh: T.Mesh; mask: number; box: T.Box3; blocked: boolean}[] = [];
+  type Fixture = {mesh: T.Mesh; mask: number; box: T.Box3; blocked: boolean};
+  // Layer zero holds shared architecture. Each remaining layer belongs to
+  // one room, so rejecting its bounds skips all of its per-fixture tests.
+  const groups = Array.from({length: roomBounds.length + 1}, () => ({
+    fixtures: [] as Fixture[], lastEye: new T.Vector3(Infinity, Infinity, Infinity),
+  }));
+  for (const bounds of roomBounds) if (!bounds.isEmpty()) bounds.expandByScalar(.002);
   scene.traverseVisible(mesh => {
     if (!(mesh instanceof T.Mesh) || !mesh.frustumCulled || mesh.children.length
-      || mesh instanceof T.SkinnedMesh || mesh.morphTargetInfluences || clickableScreens.has(mesh)) return;
+      || mesh instanceof T.SkinnedMesh || mesh instanceof T.InstancedMesh || mesh.morphTargetInfluences || clickableScreens.has(mesh)) return;
     if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
     const box = mesh.geometry.boundingBox!.clone().applyMatrix4(mesh.matrixWorld);
     box.expandByScalar(.002);
-    fixtures.push({mesh, mask: mesh.layers.mask, box, blocked: false});
+    const mask = mesh.layers.mask;
+    groups[Math.log2(mask)].fixtures.push({mesh, mask, box, blocked: false});
   });
   const frustum = new T.Frustum();
   const projection = new T.Matrix4();
   const lastProjection = new T.Matrix4();
   let firstPass = true;
-  const previous = new T.Vector3(Infinity, Infinity, Infinity);
+  let visibleLayers = 1;
   return (camera: T.PerspectiveCamera) => {
-    const position = camera.position;
-    // Include every caster while the cached shadow map is generated.
+    // The first draw builds the static shadow map with every caster.
     if (firstPass) {
       firstPass = false;
       camera.layers.enableAll();
       return;
     }
-    // Three's bounding spheres extend far beyond long, thin furnishings.
-    // Reject only static boxes wholly outside the view. Cache partition
-    // tests across turns and reuse visibility while only the patient moves.
     camera.updateMatrixWorld();
     projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    const moved = !position.equals(previous);
-    if (moved || !projection.equals(lastProjection)) {
-      previous.copy(position);
-      lastProjection.copy(projection);
-      frustum.setFromProjectionMatrix(projection);
+    if (projection.equals(lastProjection)) {
+      camera.layers.mask = visibleLayers;
+      return;
+    }
+    lastProjection.copy(projection);
+    frustum.setFromProjectionMatrix(projection);
+    const position = camera.position;
+    visibleLayers = 1;
+    for (let layer = 0; layer < groups.length; layer++) {
+      if (layer) {
+        const bounds = roomBounds[layer - 1];
+        if (bounds.isEmpty() || !frustum.intersectsBox(bounds)) continue;
+        const [side, half] = roomSides[layer - 1];
+        if (side * position.x > 1.79 && half * position.z < -.14) continue;
+        if (behindCorridorWall(position, bounds, -division)
+          || behindCorridorWall(position, bounds, division)) continue;
+        visibleLayers |= 1 << layer;
+      }
+      // A hidden room may have been skipped while the player walked.
+      // Check its own last eye position before reusing partition results.
+      const {fixtures, lastEye} = groups[layer];
+      const moved = !lastEye.equals(position);
+      if (moved) lastEye.copy(position);
       for (const fixture of fixtures) {
         const {mesh, mask, box} = fixture;
-        if (moved && mask !== 1) {
+        if (moved && layer) {
           fixture.blocked = behindCorridorWall(position, box, -division)
             || behindCorridorWall(position, box, division);
         }
         mesh.layers.mask = !fixture.blocked && frustum.intersectsBox(box) ? mask : 0;
       }
     }
-    camera.layers.set(0);
-    for (const [index, bounds] of roomBounds.entries()) {
-      const [side, half] = roomSides[index];
-      const behindDivider = side * position.x > 1.79 && half * position.z < -.14;
-      if (!bounds.isEmpty() && !behindDivider
-        && !behindCorridorWall(position, bounds, -division)
-        && !behindCorridorWall(position, bounds, division)) camera.layers.enable(index + 1);
-    }
+    camera.layers.mask = visibleLayers;
   };
 }
 
