@@ -12,7 +12,9 @@ const patientModels: Record<string,string> = {
 const alexAsset = new URL('./assets/alex-seated.glb', import.meta.url).href;
 const roomAsset = new URL('./assets/consultation-room.glb', import.meta.url).href;
 import { refineFurniture } from './furnitureFinish';
-import { loadPatientShading, refinePatient, fitSeatedPose } from './patientFinish';
+import { applyHighMaterials } from './highMaterials';
+import { clinicProps, consultationPlant } from './clinicProps';
+import { enhancePatient, loadPatientShading, refinePatient, fitSeatedPose } from './patientFinish';
 import { refineWindows } from './clinicWindows';
 import { refineFinishes } from './clinicFinishes';
 import { refineDetails, terminalDisplay } from './clinicDetails';
@@ -198,6 +200,8 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     renderer.shadowMap.needsUpdate = true;
     const detailedLight=new T.Uniform(currentPrefs.current.scale===125);
     const scene=new T.Scene();
+    let highProps:T.Group | undefined;
+    let plant:T.Group | undefined;
     scene.background=new T.Color(0xe3ebe6);
     let reflectionProbe: T.WebGLRenderTarget | undefined;
     let animatedRoots: T.Object3D[] = [];
@@ -1022,7 +1026,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       // fragments before evaluating the physical materials.
       renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder ||
         a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id);
-      refineWindows(authored);
+      refineWindows(authored,detailedLight);
       refineFinishes(authored);
       refineFurniture(authored);
       refineDetails(authored, () => { if (!disposed) needsDraw = true; });
@@ -1061,6 +1065,9 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
         });
       }
       scene.add(authored);
+      plant=consultationPlant(authored);
+      plant.visible=false;
+      scene.add(plant);
       cullRooms = prepareClinicRendering(scene,monitorScreens);
       // The authored room and lights are static. Update only the animated
       // rig after setup, rather than walking the entire clinic each frame.
@@ -1070,6 +1077,9 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       const shadows = loadRoomProbes(() => { needsDraw = true; }, true);
       textures.push(probes, shadows);
       skipUnlitShading(scene, contactMap, probes, shadows, detailedLight);
+
+      applyHighMaterials(scene,detailedLight);
+      enhancePatient(replacement?.scene ?? authored,detailedLight);
       boundClockTransmission(renderer,scene);
       renderer.shadowMap.needsUpdate = true;
       needsDraw = true;
@@ -1352,6 +1362,13 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       }
       if (needsDraw && !authoredPending) {
         const viewCamera = openStation ? terminalCamera : camera;
+        if (detailedLight.value && plant && !highProps) {
+          plant.visible=true;
+          highProps=clinicProps(plant);
+          scene.add(highProps);
+          highProps.updateMatrixWorld(true);
+        }
+        if(highProps) highProps.visible=detailedLight.value;
         const enabled=settings.scale!==125 && settings.culling && !!cullRooms;
         const culled=cullRooms?.(viewCamera, enabled) ?? 0;
         if (patientMixer && animatePatient) {

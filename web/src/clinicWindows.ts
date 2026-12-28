@@ -2,7 +2,7 @@ import * as T from 'three';
 
 // The three privacy panes have separate, flat image inserts in front of
 // the glass. Reuse the consultation garden panorama already decoded by glTF.
-export function refineWindows(root: T.Object3D): void {
+export function refineWindows(root: T.Object3D, high:T.Uniform<boolean>): void {
   const garden = root.getObjectByName('Mesh_261');
   if (!(garden instanceof T.Mesh) || !(garden.material instanceof T.MeshBasicMaterial)) return;
   const source = garden.material.map?.image as ImageBitmap | undefined;
@@ -48,6 +48,31 @@ export function refineWindows(root: T.Object3D): void {
     const material = pane.material.clone();
     material.map = map;
     material.toneMapped = false;
+    // Reproject the garden onto a plane beyond the wall. Keep frost and
+    // the reflected ceiling panels fixed to the interior side of the glass.
+    material.onBeforeCompile=shader=>{
+      shader.uniforms.highWindow=high;
+      shader.uniforms.gardenView={value:garden.material.map};
+      shader.uniforms.cropOffset={value:new T.Vector2([.15,.48,.77][index],.55)};
+      shader.vertexShader='varying vec3 windowWorld;\n'+shader.vertexShader.replace(
+        '#include <project_vertex>', '#include <project_vertex>\nwindowWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
+      shader.fragmentShader='uniform bool highWindow; uniform sampler2D gardenView; uniform vec2 cropOffset; varying vec3 windowWorld;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+        #include <map_fragment>
+        if(highWindow){
+          vec3 sight=normalize(windowWorld-cameraPosition);
+          float side=sign(windowWorld.x);
+          vec2 angle=sight.zy/max(.32,abs(sight.x));
+          vec2 uv=cropOffset+vec2(-side,1.)*(.075*angle+.21*(vMapUv-.5));
+          vec3 view=texture2D(gardenView,clamp(uv,.01,.99),1.8).rgb;
+          float clearBand=smoothstep(.24,.73,vMapUv.y);
+          vec3 outdoor=1.-exp(-view*3.7)+vec3(.115,.16,.18);
+          diffuseColor.rgb=mix(diffuseColor.rgb,outdoor,.15+.69*clearBand);
+          vec2 ceiling=windowWorld.zy+angle*2.65;
+          vec2 edge=abs(ceiling-vec2(sign(windowWorld.z)*4.7,2.96));
+          float panel=(1.-smoothstep(.52,.62,edge.x))*(1.-smoothstep(.04,.12,edge.y));
+          diffuseColor.rgb+=vec3(.13,.135,.13)*panel+.09*pow(1.-abs(sight.x),3.);
+        }`);
+    };
     pane.material = material;
   }
 }

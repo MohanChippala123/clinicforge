@@ -172,48 +172,86 @@ const contactLighting = `
     float closeAO = texture(clinicProbes, probeUV - stepUV).r;
     float broadAO = texture(clinicProbes, probeUV + stepUV * 1.6).r;
     float cavity = smoothstep(.16,.81,closeAO*.65 + broadAO*.35);
-    visibility *= 1. - .32*cavity;
-    // Cool window light and warmer diffuse light returned by the floor.
-    float daylight = sky * reach * access * roomWeight;
+    // Temper the flat environment fill in recesses. The warm floor and
+    // cool window bounces below are only added to exposed surfaces.
+    float air = (1.-.65*cavity)*(1.-.4*enclosure);
+    visibility *= 1. - .29*cavity;
+    reflectedLight.indirectDiffuse *= mix(.66,.96,air);
+    reflectedLight.directSpecular *= mix(.62,.93,air);
+    float daylight = reach * access * air;
+    float facing = dot(worldNormal,normalize(toWindow));
+    float windowWrap = smoothstep(-.48,.94,facing);
     reflectedLight.indirectDiffuse += material.diffuseContribution * (
-      vec3(.27,.36,.48)*daylight + vec3(.045,.034,.022)*
-      (1.-smoothstep(.0,2.4,height))*max(0.,.55-worldNormal.y));
+      vec3(.40,.55,.76)*daylight*windowWrap +
+      vec3(.14,.088,.045)*floorReturn*air);
+    // Spread the bright core of the point proxies into a softer pool.
+    // Keep the ceiling from flattening into an overexposed white sheet.
+    float shoulder = max(0.,dot(reflectedLight.directDiffuse,vec3(.2126,.7152,.0722))-.65);
+    reflectedLight.directDiffuse *= (1.-.21*ceiling)/(1.+.16*shoulder);
   }
-    // Trace a slanted patch of daylight back to each window. Widen the
-    // penumbra as the receiving surface moves away from the glazing.
-    if (roomWeight > .0 && access > .01) {
-      float travel=max(0.,7.3-abs(surface.x));
-      float slant=sign(surface.z)*.34;
-      vec2 pane=surface.zy+travel*vec2(slant,.58)-vec2(windowZ,1.85);
-      float spread=.045+.055*travel;
-      vec2 halfPane=vec2(surface.x<.0 && surface.z>.0 ? 1.58 : 1.12,.77);
-      vec2 opening=1.-smoothstep(halfPane-spread,halfPane+spread,abs(pane));
-      float frame=1.-.56*(1.-smoothstep(.0,.035+spread,abs(abs(pane.x)-halfPane.x/3.)));
-      float incidence=max(0.,dot(worldNormal,normalize(vec3(sign(surface.x),.58,slant))));
-      float sun=opening.x*opening.y*frame*incidence*roomWeight*access;
-      reflectedLight.directDiffuse += material.diffuseContribution * vec3(1.18,1.01,.77)*sun;
+  // Use the actual smaller dimensions of the frosted glass inserts on
+  // High. Their diffused transmission has a wider penumbra than clear glass.
+  bool garden = surface.x < 0. && surface.z > 0.;
+  vec2 halfPane = vec2(garden ? 1.58 : 1.12,.77);
+  if (clinicDetail && !garden) halfPane = vec2(.955,.60);
+  if (roomWeight > .0 && access > .01) {
+    float travel=max(0.,7.3-abs(surface.x));
+    float slant=sign(surface.z)*.34;
+    vec2 pane=surface.zy+travel*vec2(slant,.58)-vec2(windowZ,1.85);
+    float spread=.045+.055*travel;
+    if (clinicDetail) spread = garden ? .028+.034*travel : .14+.095*travel;
+    vec2 opening=1.-smoothstep(halfPane-spread,halfPane+spread,abs(pane));
+    float frame=1.-.56*(1.-smoothstep(.0,.035+spread,abs(abs(pane.x)-halfPane.x/3.)));
+    float incidence=max(0.,dot(worldNormal,normalize(vec3(sign(surface.x),.58,slant))));
+    float sun=opening.x*opening.y*frame*incidence*roomWeight*access;
+    vec3 sunlight=vec3(1.18,1.01,.77);
+    if (clinicDetail) {
+      sunlight = garden ? vec3(1.94,1.63,1.18) : vec3(1.36,1.39,1.34);
+      // A broad skirt of reflected light around the sunlit patch.
+      vec2 skirt=1.-smoothstep(halfPane,halfPane+vec2(.95,.72),abs(pane));
+      reflectedLight.indirectDiffuse += material.diffuseContribution *
+        vec3(.19,.155,.105)*skirt.x*skirt.y*incidence*access;
     }
-  if (clinicDetail) {
-    if (floorWeight > .0 && worldNormal.y > .8) {
-      // Intersect the reflected view ray with the room's window or hall
-      // fixtures. Broad edges represent the rough terrazzo finish.
+    reflectedLight.directDiffuse += material.diffuseContribution * sunlight*sun;
+  }
+  if (clinicDetail && worldNormal.y>.78) {
+    // Intersect only upward facing floors and counters with the glazing
+    // and ceiling panels. No screen-space readback or additional scene pass.
+    float counter = smoothstep(.65,.76,height)*(1.-smoothstep(1.07,1.18,height));
+    float strength = max(floorWeight*contact,counter*.52);
+    if (strength>.01) {
       vec3 ray = reflect(normalize(surface-cameraPosition),worldNormal);
       float sheen = pow(1.-clamp(ray.y,0.,1.),3.);
+      float rough = clamp(material.roughness,.18,1.);
       vec3 gloss=vec3(0.);
       if (roomWeight>.0 && ray.x*sign(surface.x)>.05) {
         float distanceX=toWindow.x/ray.x;
-        vec2 hit=(surface+ray*distanceX).zy-vec2(windowZ,1.87);
-        float blur=.16+.105*abs(distanceX);
-        vec2 mask=1.-smoothstep(vec2(1.12,.78)-blur,vec2(1.12,.78)+blur,abs(hit));
-        gloss=vec3(.28,.38,.52)*mask.x*mask.y*access*roomWeight;
+        vec2 hit=(surface+ray*distanceX).zy-vec2(windowZ,1.90);
+        float blur=.075+rough*(garden ? .108 : .145)*abs(distanceX);
+        vec2 paneMask=1.-smoothstep(halfPane-blur,halfPane+blur,abs(hit));
+        float bars = garden ? smoothstep(.0,.055+blur,abs(abs(hit.x)-halfPane.x/3.)) : 1.;
+        gloss=vec3(.38,.49,.64)*paneMask.x*paneMask.y*access*mix(.62,1.,bars);
       }
-      if (abs(surface.x)<1.65 && ray.y>.08) {
-        vec2 hit=surface.xz+ray.xz*(2.94/ray.y);
-        float panel=abs(mod(hit.y,4.)-2.);
-        gloss+=vec3(.13,.145,.15)*(1.-smoothstep(.05,.72,abs(hit.x)))*
-          (1.-smoothstep(.2,1.35,panel))*(1.-smoothstep(7.,8.,abs(hit.y)))*exposure.a;
+      if (ray.y>.08) {
+        vec2 hit=surface.xz+ray.xz*((2.88-height)/ray.y);
+        if (abs(surface.x)<1.65) {
+          float panel=abs(mod(hit.y,4.)-2.);
+          gloss+=vec3(.16,.175,.18)*(1.-smoothstep(.05,.72,abs(hit.x)))*
+            (1.-smoothstep(.2,1.35,panel))*(1.-smoothstep(7.,8.,abs(hit.y)))*exposure.a;
+        } else if (hit.x*surface.x>0. && hit.y*surface.z>0.) {
+          // Diffuser panels are 1.05 x .58 m at x = +/-4.60. The lab
+          // uses task strips, and planning only has the inner panel.
+          float dz=abs(abs(hit.y)-1.80);
+          if (surface.z>0.) dz=min(dz,abs(hit.y-5.50));
+          if (surface.z>0. || surface.x>0.) {
+            vec2 blur=vec2(.08+.31*rough/max(.35,ray.y));
+            vec2 panel=1.-smoothstep(vec2(.525,.29)-blur,vec2(.525,.29)+blur,
+              vec2(abs(abs(hit.x)-4.60),dz));
+            gloss+=vec3(.23,.208,.175)*panel.x*panel.y*exposure.g*roomWeight;
+          }
+        }
       }
-      reflectedLight.indirectSpecular+=gloss*(.23+sheen)*floorWeight*contact;
+      reflectedLight.indirectSpecular += gloss*(.25+sheen)*strength*(1.12-.32*rough);
     }
   }
   reflectedLight.indirectDiffuse *= mix(0.20, 1.0, visibility);

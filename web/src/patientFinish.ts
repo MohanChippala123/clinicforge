@@ -74,3 +74,71 @@ export function fitSeatedPose(root:T.Object3D,clip:T.AnimationClip,patient:strin
   }
   clip.resetDuration();
 }
+
+// Each scan packs skin, hair, shoes and clothing into one texture. Weight the
+// exposed regions using the rig so a red shirt never gets the face treatment.
+// The weight travels with the idle animation, without a second mesh or pass.
+export function enhancePatient(root:T.Object3D, detailedLight:T.Uniform<boolean>) {
+  const mesh = root.getObjectByProperty('isSkinnedMesh',true);
+  if (!(mesh instanceof T.SkinnedMesh) || !(mesh.material instanceof T.MeshStandardMaterial)) return;
+  const joints = mesh.geometry.getAttribute('skinIndex');
+  const weights = mesh.geometry.getAttribute('skinWeight');
+  if (!joints || !weights) return;
+  const exposed = mesh.skeleton.bones.map(bone => /^(head.*|neck|(left|right)(forearm|hand|arm))$/i.test(bone.name));
+  const mask = new Uint8Array(joints.count);
+  for (let i=0; i<mask.length; i++) {
+    let influence=0;
+    for (let j=0; j<4; j++) {
+      if (exposed[joints.getComponent(i,j)]) influence+=weights.getComponent(i,j);
+    }
+    mask[i]=Math.round(255*Math.min(1,influence));
+  }
+  mesh.geometry.setAttribute('exposedRegion',new T.BufferAttribute(mask,1,true));
+
+  const material = mesh.material;
+  const previous = material.onBeforeCompile.bind(material);
+  const baseKey = material.customProgramCacheKey();
+  material.customProgramCacheKey=()=>baseKey+'-patient-v1';
+  material.onBeforeCompile=(shader,renderer)=>{
+    previous(shader,renderer);
+    shader.uniforms.patientDetail=detailedLight;
+    shader.vertexShader='attribute float exposedRegion; varying float vExposedRegion;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvExposedRegion=exposedRegion;');
+    shader.fragmentShader='uniform bool patientDetail; varying float vExposedRegion;\n'+
+      shader.fragmentShader.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        float skinWeightMask=0.;
+        if (patientDetail) {
+          // Reject neutral shirt cuffs, dark hair and coloured sleeves. The
+          // continuous transition also preserves the edges of facial hair.
+          vec3 albedo=diffuseColor.rgb;
+          float warmth=(albedo.r-albedo.b)/max(.03,albedo.r+albedo.b);
+          skinWeightMask=vExposedRegion*smoothstep(.06,.30,warmth)
+            *smoothstep(.025,.11,albedo.r)*(1.-smoothstep(.68,.94,warmth));
+          metalnessFactor=0.;
+          roughnessFactor=clamp(roughnessFactor,.64,.94)-.12*skinWeightMask;
+          // Preserve contrast in the highlights already present in the scan.
+          diffuseColor.rgb*=1.-.15*smoothstep(.24,.84,max(albedo.r,max(albedo.g,albedo.b)));
+        }
+      `).replace('#include <opaque_fragment>', `
+        if (patientDetail) {
+          vec3 n=normal*mat3(viewMatrix);
+          vec3 pt=cameraPosition-vViewPosition*mat3(viewMatrix);
+          vec3 windowDir=normalize(vec3(-7.3,1.93,3.)-pt);
+          float facing=dot(n,windowDir);
+          float edge=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+          // Broad, warm scatter at the light terminator and cool grazing
+          // highlights on woven fabric facing the consultation window.
+          float wrap=max(0.,1.-abs(facing)*1.7);
+          outgoingLight+=diffuseColor.rgb*skinWeightMask*wrap*vec3(.25,.12,.075);
+          outgoingLight+=vec3(.060,.078,.094)*edge*edge*max(0.,facing)
+            *(1.-.65*skinWeightMask);
+          // Reduce bounced light at the soles and along the seat contact.
+          float seat=1.-smoothstep(.0,.135,abs(pt.y-.46));
+          outgoingLight*=mix(.60,1.,smoothstep(.0,.13,pt.y))
+            *(1.-.26*seat*max(0.,-n.y));
+        }
+        #include <opaque_fragment>
+      `);
+  };
+  material.needsUpdate=true;
+}
