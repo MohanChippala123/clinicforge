@@ -199,7 +199,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     scene.background=new T.Color(0xe3ebe6);
     let reflectionProbe: T.WebGLRenderTarget | undefined;
     let animatedRoots: T.Object3D[] = [];
-    let cullRooms: ((camera: T.PerspectiveCamera) => void) | undefined;
+    let cullRooms: ReturnType<typeof prepareClinicRendering> | undefined;
     const camera=new T.PerspectiveCamera(64,1,.07,55);
     const terminalCamera = new T.PerspectiveCamera(51,1,.035,15);
     camera.rotation.order='YXZ';
@@ -1336,7 +1336,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       }
       if (needsDraw && !authoredPending) {
         const viewCamera = openStation ? terminalCamera : camera;
-        cullRooms?.(viewCamera);
+        cullRooms?.(viewCamera, currentPrefs.current.scale !== 125);
         if (patientMixer && animatePatient) {
           camera.updateMatrixWorld();
           patientProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);

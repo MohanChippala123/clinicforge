@@ -65,3 +65,32 @@ test('a room behind the camera costs one bounds check regardless of furniture co
     assert.equal(calls,82);
   }finally{T.Frustum.prototype.intersectsBox=check}
 });
+
+test('High restores hidden fixtures and switching back reculls an unchanged view',()=>{
+  const {camera,rooms,cull}=clinic();
+  const fixture=new T.Mesh(new T.BoxGeometry(.2,.2,.2),new T.MeshBasicMaterial());
+  const scene=new T.Scene();
+  fixture.position.set(0,1.6,5);
+  scene.add(fixture);
+  const shared=prepareClinicRendering(scene,new Map());
+  shared(camera,false);
+  shared(camera,true);
+  assert.equal(fixture.layers.mask,0);
+  shared(camera,false);
+  assert.equal(fixture.layers.mask,1);
+  shared(camera,true);
+  assert.equal(fixture.layers.mask,0);
+
+  camera.lookAt(rooms[0].position);
+  cull(camera,true);
+  const restricted=camera.layers.mask;
+  assert.equal(restricted,3);
+  cull(camera,false);
+  assert.ok(rooms.every(mesh=>camera.layers.test(mesh.layers)));
+  const monitor=camera.clone();
+  monitor.layers.set(0);
+  cull(monitor,false);
+  assert.ok(rooms.every(mesh=>monitor.layers.test(mesh.layers)));
+  cull(camera,true);
+  assert.equal(camera.layers.mask,restricted);
+});

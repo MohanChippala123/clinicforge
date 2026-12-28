@@ -342,19 +342,29 @@ export function prepareClinicRendering(scene: T.Scene, clickableScreens: Readonl
   const lastProjection = new T.Matrix4();
   let firstPass = true;
   let visibleLayers = 1;
-  return (camera: T.PerspectiveCamera) => {
+  let cullingActive = false;
+  return (camera: T.PerspectiveCamera, enabled = true) => {
     // The first draw builds the static shadow map with every caster.
-    if (firstPass) {
+    if (firstPass || !enabled) {
       firstPass = false;
+      // A previous view may have zeroed individual masks. Restore them once
+      // when switching to High, including fixtures in currently hidden rooms.
+      if (cullingActive) {
+        for (const group of groups) {
+          for (const {mesh, mask} of group.fixtures) mesh.layers.mask = mask;
+        }
+        cullingActive = false;
+      }
       camera.layers.enableAll();
       return;
     }
     camera.updateMatrixWorld();
     projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    if (projection.equals(lastProjection)) {
+    if (cullingActive && projection.equals(lastProjection)) {
       camera.layers.mask = visibleLayers;
       return;
     }
+    cullingActive = true;
     lastProjection.copy(projection);
     frustum.setFromProjectionMatrix(projection);
     const position = camera.position;
