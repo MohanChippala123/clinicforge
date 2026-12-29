@@ -1132,6 +1132,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       new T.Box3(new T.Vector3(-6.14,1.10,2.32),new T.Vector3(-5.76,1.54,2.68)),
       new T.Box3(new T.Vector3(-6.04,.24,2.25),new T.Vector3(-5.43,.72,2.75)),
     ];
+    const couch = new T.Box3(new T.Vector3(4.59,.24,4.06),new T.Vector3(6.71,.89,4.9));
     const hitPoint=new T.Vector3();
     const monitorAt = (event: PointerEvent) => {
       const rect = canvas.getBoundingClientRect();
@@ -1141,6 +1142,8 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       if(currentLocation==='consult' && patientHits.some(box=>
         ray.ray.intersectBox(box,hitPoint) && hitPoint.distanceTo(camera.position)<=operatingRange
       )) return 'consult' as const;
+      if (currentLocation==='exam' && ray.ray.intersectBox(couch,hitPoint)
+        && hitPoint.distanceTo(camera.position)<=operatingRange) return 'exam' as const;
       const hit = ray.intersectObjects(screens,false)[0];
       const id = hit && monitorScreens.get(hit.object as T.Mesh);
       return hit && id === currentLocation && hit.distance <= operatingRange ? id : undefined;
@@ -1238,16 +1241,16 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     const canMove=(x:number,z:number)=>!walls.some(w=>Math.abs(x-w.x)<w.w/2+.26 && Math.abs(z-w.z)<w.d/2+.26);
     travel.current = room => {
       // Approach the keyboard side, leaving room to step around the chair.
-      const [x,defaultZ] = {consult:[-4,3.6],exam:[4,2.3],lab:[-4,-3],plan:[4,-3]}[room];
+      const [x,defaultZ] = {consult:[-4,3.6],exam:[3.85,3.12],lab:[-4,-3],plan:[4,-3]}[room];
       const z = room==='lab' || room==='plan'
         ? [-1.55,-1.85,-2.15].find(candidate=>canMove(x,candidate)) ?? defaultZ
         : defaultZ;
-      const target = room==='consult' ? {x:-5.99,z:2.5} : stations.find(s=>s.id===room)!;
+      const target = room==='consult' ? {x:-5.99,z:2.5} : room==='exam' ? {x:5.65,z:4.36} : stations.find(s=>s.id===room)!;
       keys.current.clear();
       releaseStick();
       camera.position.set(x,1.62,z);
       yaw=Math.atan2(x-target.x,z-target.z);
-      pitch=room==='consult' ? -.24 : -.28;
+      pitch=room==='consult' ? -.24 : room==='exam' ? -.34 : -.28;
       needsDraw=true;
       canvas.focus({preventScroll:true});
     };
@@ -1325,7 +1328,8 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       }
       const station=stations.find(s=>s.id===region && Math.hypot(s.x-p.x,s.z-p.z)<operatingRange-.13);
       const byPatient=region==='consult' && Math.hypot(p.x+5.99,p.z-2.50)<operatingRange;
-      const next=clinicRooms.find(r=>r.id===(byPatient?'consult':station?.id));
+      const byCouch=region==='exam' && couch.distanceToPoint(p)<operatingRange;
+      const next=clinicRooms.find(r=>r.id===(byPatient?'consult':byCouch?'exam':station?.id));
       if(next!==nearby.current){nearby.current=next;setTarget(next);}
       if (pitch!==previousPitch) { previousPitch=pitch; needsDraw=true; }
       const idleFrame = retained && detailedLight.value && !needsDraw && !previousMonitor && drewFirstFrame;
@@ -1500,7 +1504,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       {guided && !failed && <div className="floor-tutorial">
         <p><strong>1. Find the room.</strong> The gold pointer on the map is you. The mint room is your next stop. Turn until the arrow beside your task points up, then walk forward. If it points down, turn around.</p>
         <p><strong>2. Move and look.</strong> Hold W to walk, S to back up, and A or D to move sideways. Drag to look around. On a phone, {prefs.stick?'drag the lower-left stick':'hold the arrow buttons'} to move and swipe the scene to turn.</p>
-        <p><strong>3. Open a station.</strong> Approach the patient or a computer. Press E or use the button below the scene. Select “Explain this step” for help. “Leave monitor” returns you to the room.</p>
+        <p><strong>3. Open a station.</strong> Approach the patient, exam couch or a computer. Press E or use the button below the scene. Select “Explain this step” for help. “Leave monitor” returns you to the room.</p>
         <p><strong>4. Build your case.</strong> Each checkmark records progress. You can revisit a room without losing findings. Open Patient chart at a station to compare your notes.</p>
       </div>}
       {(!guided || failed) && <p>{failed ? 'Choose a station below to use its clinical tools.'
@@ -1536,8 +1540,8 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
         </div>}
         <div className="walk-prompt" aria-live="polite">{!sceneReady ? 'Loading the clinic…' : guided && destination && (location!==destination || !target) ? <>
           <span key="route-arrow" className="route-arrow" ref={routeArrow} aria-hidden="true">↑</span>
-          <span>{location==='corridor'?roomHint:location!==destination?'Return to the corridor · '+roomHint:location==='consult'?'Walk up to the patient or the consultation computer':'Walk toward the computer to use this station'}</span>
-        </> : target ? <><span className="walk-keyboard-hint">{target.id==='consult' ? 'Select '+patient.split(' ')[0]+' or press E to interview' : 'Press E to open '+target.name}</span><span className="walk-touch-hint">{target.id==='consult' ? 'Tap '+patient.split(' ')[0]+' to interview' : 'Tap Use monitor'}</span></> : guided && progress.plan ? 'Return to Care Planning to review and submit your draft.' : 'Approach a monitor in any room.'}</div>
+          <span>{location==='corridor'?roomHint:location!==destination?'Return to the corridor · '+roomHint:location==='consult'?'Walk up to the patient or the consultation computer':location==='exam'?'Walk toward the exam couch or computer':'Walk toward the computer to use this station'}</span>
+        </> : target ? <><span className="walk-keyboard-hint">{target.id==='consult' ? 'Select '+patient.split(' ')[0]+' or press E to interview' : 'Press E to open '+target.name}</span><span className="walk-touch-hint">{target.id==='consult' ? 'Tap '+patient.split(' ')[0]+' to interview' : target.id==='exam' ? 'Tap Examine' : 'Tap Use monitor'}</span></> : guided && progress.plan ? 'Return to Care Planning to review and submit your draft.' : 'Approach a monitor in any room.'}</div>
       </div>
     </>}
     {toolOpen && <div className="terminal-view">
@@ -1573,7 +1577,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
           <button type="button" aria-label="Turn left" {...hold('arrowleft')}>↶</button>
           <button type="button" aria-label="Turn right" {...hold('arrowright')}>↷</button>
         </div>
-        {target && <button type="button" className="primary" onClick={()=>activate.current(target.id)}>{target?.id==='consult'?'Interview':'Use monitor'}</button>}
+        {target && <button type="button" className="primary" onClick={()=>activate.current(target.id)}>{target?.id==='consult'?'Interview':target.id==='exam'?'Examine':'Use monitor'}</button>}
       </div>}
   </section>;
 }

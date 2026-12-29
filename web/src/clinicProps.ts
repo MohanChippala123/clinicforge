@@ -1,3 +1,4 @@
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -97,6 +98,44 @@ export function clinicProps(plant:T.Group) {
       new T.Vector3(x+.007,low+.046,z-.006),new T.Vector3(x+.028,low,z+.049),
       new T.Vector3(x+.056,low+.055,z+.092),new T.Vector3(7.30,1.32,z+.074)]);
     place('exam',new T.TubeGeometry(lead,38,.005,7,false),12,0,0,0);
+  }
+  // Wall-mounted spot-check unit. No readings until the learner takes vitals.
+  tile(15,'#0c1d29',()=>{
+    ctx.fillStyle='#234452';ctx.fillRect(0,0,256,40);
+    label('STANDBY',29,21,'#cae9e8');
+    for (const [i,name] of ['SpO₂','Pulse','NIBP'].entries()){
+      const y=81+66*i;
+      ctx.fillStyle=['#65d7fc','#93e8b6','#ffd39e'][i];
+      ctx.textAlign='left';ctx.font='bold 23px sans-serif';ctx.fillText(name,15,y);
+      ctx.font='bold 34px monospace';ctx.fillText(i===2?'– / –':'– –',135,y);
+      ctx.fillStyle='#274254';ctx.fillRect(15,y+19,225,2);
+    }
+  });
+  place('exam',new T.PlaneGeometry(.455,.284),15,4.31,1.41,4.900,Math.PI);
+  function housing(w:number,h:number,d:number,r:number,slot:number,x:number,y:number,z:number){
+    const part=new RoundedBoxGeometry(w,h,d,1,r);
+    part.clearGroups();
+    if (!part.index) part.setIndex(Array.from({length:part.attributes.position.count},(_,i)=>i));
+    place('exam',part,slot,x,y,z);
+  }
+  housing(.055,.36,.15,.012,13,7.31,1.54,3.04);
+  housing(.21,.07,.085,.008,12,7.20,1.54,3.04);
+  housing(.105,.346,.48,.026,13,7.068,1.55,3.04);
+  housing(.022,.307,.438,.01,12,7.011,1.55,3.04);
+  place('exam',new T.PlaneGeometry(.331,.262),15,6.998,1.55,3.009,-Math.PI/2);
+  for(let i=0;i<3;i++){
+    place('exam',new T.CylinderGeometry(.016,.016,.012,16).rotateZ(Math.PI/2),
+      i===2?14:13,6.995,1.64-i*.052,3.214);
+  }
+  for(const side of [-1,1]){
+    const z=3.04+.165*side;
+    const cable=new T.CatmullRomCurve3([
+      new T.Vector3(7.062,1.39,z),new T.Vector3(7.065,1.22,z),
+      new T.Vector3(7.10,.97+side*.045,z+.024*side),
+      new T.Vector3(7.18,.92+side*.045,z+.06*side),
+      new T.Vector3(7.245,1.03,z+.09*side),new T.Vector3(7.27,1.35,z+.09*side)]);
+    place('exam',new T.TubeGeometry(cable,24,.006,6,false),12,0,0,0);
+    housing(.084,.115,.055,.012,14,7.29,1.385,z+.09*side);
   }
   for(const [name,parts] of batches){
     const geometry=mergeGeometries(parts);
