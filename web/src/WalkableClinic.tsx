@@ -1,6 +1,7 @@
 import {clinicStats} from './clinicStats';
 import {ClinicSettings, loadPreferences, storageKey, type Preferences} from './ClinicSettings';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { interiorProbes } from './interiorProbes';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 const authoredClinicAsset = new URL('./assets/preclinic-authored.glb', import.meta.url).href;
 const clinicAsset = new URL('./assets/clinic-interior.glb', import.meta.url).href;
@@ -1090,7 +1091,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       const probes = loadRoomProbes(() => { needsDraw = true; });
       const shadows = loadRoomProbes(() => { needsDraw = true; }, true);
       textures.push(probes, shadows);
-      skipUnlitShading(scene, contactMap, probes, shadows, detailedLight, windowDepth);
+      skipUnlitShading(scene, contactMap, probes, shadows, detailedLight, windowDepth, interiors.anchor);
 
       applyHighMaterials(scene,detailedLight);
       enhancePatient(replacement?.scene ?? authored,detailedLight);
@@ -1201,6 +1202,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     window.addEventListener('keydown',shortcut);
     let stats:ReturnType<typeof clinicStats>|undefined;
     let needsDraw=true;
+    const interiors=interiorProbes(()=>{needsDraw=true;});
     const sizeDrawingBuffer = () => {
       const width = host.clientWidth;
       const height = Math.max(1,host.clientHeight);
@@ -1385,6 +1387,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
         }
       }
       if (needsDraw && !authoredPending) {
+        if (reflectionProbe && plant) interiors.select(scene,reflectionProbe.texture,region,detailedLight.value);
         const viewCamera = openStation ? terminalCamera : camera;
         if (detailedLight.value && !depthRequest) {
           depthRequest=new AbortController();
@@ -1453,6 +1456,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       canvas.removeEventListener('webglcontextlost',lost);clear();nearby.current=undefined;
       disposeMeshes(scene);
       patientMixer?.stopAllAction();
+      interiors.dispose();
       reflectionProbe?.dispose();
       textures.forEach(texture=>texture.dispose());renderer.dispose();renderer.forceContextLoss();canvas.remove();
     };

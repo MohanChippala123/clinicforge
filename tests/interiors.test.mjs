@@ -1,0 +1,50 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from '../web/node_modules/three/build/three.module.js';
+import {HDRLoader} from '../web/node_modules/three/examples/jsm/loaders/HDRLoader.js';
+import {interiorProbes} from '../web/src/interiorProbes.ts';
+import {skipUnlitShading} from '../web/src/clinicRendering.ts';
+
+test('room probes load only on High, tolerate late arrivals and restore studio lighting', t => {
+  const pending = [];
+  t.mock.method(HDRLoader.prototype, 'load', (url, done) => pending.push({url,done}));
+  const studio = new T.Texture();
+  const scene = new T.Scene();
+  scene.environment = studio;
+  const rooms = interiorProbes(()=>{});
+  const visit = (id, high=true) => rooms.select(scene,studio,id,high);
+  visit('exam',false);
+  visit('corridor');
+  assert.equal(pending.length,0);
+  visit('lab');
+  visit('plan');
+  visit('plan');
+  assert.equal(pending.length,2);
+  const lab = new T.DataTexture();
+  pending[0].done(lab);
+  visit('plan');
+  assert.equal(scene.environment,studio);
+  visit('lab');
+  assert.equal(scene.environment,lab);
+  assert.deepEqual(rooms.anchor.value.toArray(),[-4.3,1.48,-3.9]);
+  visit('lab',false);
+  assert.equal(scene.environment,studio);
+  assert.equal(scene.environmentRotation.y,0);
+  assert.equal(rooms.anchor.value.y,0);
+  let released=0;
+  lab.addEventListener('dispose',()=>released++);
+  rooms.dispose();
+  const late = new T.DataTexture();
+  late.addEventListener('dispose',()=>released++);
+  pending[1].done(late);
+  assert.equal(released,2);
+});
+
+test('the installed Three shader projects glossy rays and leaves diffuse normals alone',()=>{
+  const mesh = new T.Mesh(new T.BoxGeometry(),new T.MeshStandardMaterial());
+  skipUnlitShading(mesh,new T.Texture(),new T.Data3DTexture(),new T.Data3DTexture());
+  const shader = {uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader};
+  mesh.material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader,/envMapRotation \* roomReflection\( reflectVec, roughness \)/);
+  assert.match(shader.fragmentShader,/envMapRotation \* worldNormal/);
+});

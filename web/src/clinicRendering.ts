@@ -125,6 +125,27 @@ export function loadRoomProbes(onReady: () => void, shadows = false) {
 // Cycles rendered a 16 m square from above in Blender's XY plane.
 // Three's horizontal axes are X and -Z. Keep the bake independent of
 // individual mesh UVs so it stays aligned after static batching.
+// Project glossy rays onto the walls, floor or ceiling before looking them
+// up from the capture point. Diffuse irradiance stays direction-only.
+const interiorEnvironment = T.ShaderChunk.envmap_physical_pars_fragment.replace(
+  'envMapRotation * reflectVec', 'envMapRotation * roomReflection( reflectVec, roughness )'
+);
+const reflectionProjection = `
+uniform vec3 roomAnchor;
+vec3 roomReflection(vec3 ray, float roughness) {
+  if (roomAnchor.y == 0. || roughness >= .8) return ray;
+  vec3 point = cameraPosition - vViewPosition * mat3(viewMatrix);
+  vec3 center = vec3(sign(roomAnchor.x)*4.5, 1.5, sign(roomAnchor.z)*4.);
+  vec3 local = point-center;
+  vec3 extent = vec3(2.87,1.5,3.91);
+  if (any(greaterThan(abs(local),extent))) return ray;
+  vec3 distances = (extent-sign(ray)*local)/max(abs(ray),vec3(.0001));
+  float hit = min(distances.x,min(distances.y,distances.z));
+  vec3 corrected = normalize(point+ray*hit-roomAnchor);
+  return mix(corrected,ray,smoothstep(.38,.8,roughness));
+}
+`;
+
 const contactLighting = `
   vec3 clinicPosition = surface;
   float height = clinicPosition.y;
@@ -271,7 +292,7 @@ const contactLighting = `
   reflectedLight.directDiffuse *= mix(0.29, 1.0, visibility);
 `;
 
-export function skipUnlitShading(root: T.Object3D, contactMap?: T.Texture, probes?: T.Data3DTexture, shadows?: T.Data3DTexture, detailedLight = new T.Uniform(false), windowDepth = new T.Uniform<T.DataTexture|null>(null)) {
+export function skipUnlitShading(root: T.Object3D, contactMap?: T.Texture, probes?: T.Data3DTexture, shadows?: T.Data3DTexture, detailedLight = new T.Uniform(false), windowDepth = new T.Uniform<T.DataTexture|null>(null), roomAnchor = new T.Uniform(new T.Vector3())) {
   const materials = new Set<T.MeshStandardMaterial>();
   root.traverseVisible(object => {
     if (!(object instanceof T.Mesh)) return;
@@ -287,6 +308,9 @@ export function skipUnlitShading(root: T.Object3D, contactMap?: T.Texture, probe
       if (contactMap && probes && shadows) {
         shader.uniforms.clinicDetail = detailedLight;
         shader.uniforms.windowDepth = windowDepth;
+        shader.uniforms.roomAnchor = roomAnchor;
+        shader.fragmentShader = shader.fragmentShader.replace('#include <envmap_physical_pars_fragment>',
+          reflectionProjection + interiorEnvironment);
         shader.uniforms.fixtureShadows = {value: shadows};
         shader.uniforms.clinicProbes = {value: probes};
         shader.uniforms.clinicContact = {value: contactMap};
