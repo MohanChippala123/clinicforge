@@ -194,19 +194,31 @@ const contactLighting = `
   bool garden = surface.x < 0. && surface.z > 0.;
   vec2 halfPane = vec2(garden ? 1.58 : 1.12,.77);
   if (clinicDetail && !garden) halfPane = vec2(.955,.60);
-  if (roomWeight > .0 && access > .01) {
-    float travel=max(0.,7.3-abs(surface.x));
-    float slant=sign(surface.z)*.34;
-    vec2 pane=surface.zy+travel*vec2(slant,.58)-vec2(windowZ,1.85);
+  if (roomWeight > .0 && (clinicDetail || access > .01)) {
+    float travel=max(0.,(clinicDetail ? 7.27 : 7.3)-abs(surface.x));
+    float slant=sign(surface.z)*(clinicDetail ? .18 : .34);
+    float slope=clinicDetail ? .74 : .58;
+    vec2 pane=surface.zy+travel*vec2(slant,slope)-vec2(windowZ,clinicDetail ? 1.9 : 1.85);
     float spread=.045+.055*travel;
-    if (clinicDetail) spread = garden ? .028+.034*travel : .14+.095*travel;
+    if (clinicDetail) spread = garden ? .012+.012*travel : .09+.058*travel;
     vec2 opening=1.-smoothstep(halfPane-spread,halfPane+spread,abs(pane));
     float frame=1.-.56*(1.-smoothstep(.0,.035+spread,abs(abs(pane.x)-halfPane.x/3.)));
-    float incidence=max(0.,dot(worldNormal,normalize(vec3(sign(surface.x),.58,slant))));
+    float incidence=max(0.,dot(worldNormal,normalize(vec3(sign(surface.x),slope,slant))));
     float sun=opening.x*opening.y*frame*incidence*roomWeight*access;
     vec3 sunlight=vec3(1.18,1.01,.77);
     if (clinicDetail) {
-      sunlight = garden ? vec3(1.94,1.63,1.18) : vec3(1.36,1.39,1.34);
+      sunlight = garden ? vec3(7.2,5.7,3.7) : vec3(3.4,3.2,2.95);
+      if (opening.x*opening.y*incidence > .0 && textureSize(windowDepth,0).x > 1) {
+        // Each channel is a window. Compare depths before filtering so
+        // silhouettes stay intact where a counter meets the floor.
+        int channel=(surface.x>0. ? 1 : 0)+(surface.z<0. ? 2 : 0);
+        vec2 uv=pane*vec2(.25,.5)+.5;
+        vec2 d=vec2(.0016,.0032)*(garden ? 1. : 2.);
+        vec4 depth=vec4(texture(windowDepth,uv+d)[channel],texture(windowDepth,uv-d)[channel],
+          texture(windowDepth,uv+vec2(d.x,-d.y))[channel],texture(windowDepth,uv+vec2(-d.x,d.y))[channel]);
+        float lit=dot(smoothstep(vec4(travel-.055),vec4(travel-.019),depth),vec4(.25));
+        sun=opening.x*opening.y*frame*incidence*roomWeight*lit;
+      }
       // A broad skirt of reflected light around the sunlit patch.
       vec2 skirt=1.-smoothstep(halfPane,halfPane+vec2(.95,.72),abs(pane));
       reflectedLight.indirectDiffuse += material.diffuseContribution *
@@ -259,7 +271,7 @@ const contactLighting = `
   reflectedLight.directDiffuse *= mix(0.29, 1.0, visibility);
 `;
 
-export function skipUnlitShading(root: T.Object3D, contactMap?: T.Texture, probes?: T.Data3DTexture, shadows?: T.Data3DTexture, detailedLight = new T.Uniform(false)) {
+export function skipUnlitShading(root: T.Object3D, contactMap?: T.Texture, probes?: T.Data3DTexture, shadows?: T.Data3DTexture, detailedLight = new T.Uniform(false), windowDepth = new T.Uniform<T.DataTexture|null>(null)) {
   const materials = new Set<T.MeshStandardMaterial>();
   root.traverseVisible(object => {
     if (!(object instanceof T.Mesh)) return;
@@ -274,10 +286,11 @@ export function skipUnlitShading(root: T.Object3D, contactMap?: T.Texture, probe
     material.onBeforeCompile = shader => {
       if (contactMap && probes && shadows) {
         shader.uniforms.clinicDetail = detailedLight;
+        shader.uniforms.windowDepth = windowDepth;
         shader.uniforms.fixtureShadows = {value: shadows};
         shader.uniforms.clinicProbes = {value: probes};
         shader.uniforms.clinicContact = {value: contactMap};
-        shader.fragmentShader = 'uniform bool clinicDetail; uniform highp sampler3D fixtureShadows, clinicProbes; uniform sampler2D clinicContact;\n' + shader.fragmentShader
+        shader.fragmentShader = 'uniform bool clinicDetail; uniform highp sampler3D fixtureShadows, clinicProbes; uniform highp sampler2D windowDepth; uniform sampler2D clinicContact;\n' + shader.fragmentShader
           .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + contactLighting);
       }
       shader.fragmentShader = shader.fragmentShader

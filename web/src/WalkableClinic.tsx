@@ -186,7 +186,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     if(!host || failed) return;
     const patientAsset=patientModels[patient] ?? alexAsset;
     let renderer: T.WebGLRenderer;
-    try { renderer=new T.WebGLRenderer({antialias:true,powerPreference:"high-performance"}); }
+    try { renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true,powerPreference:"high-performance"}); }
     catch { setFailed(true); return; }
     const canvas=renderer.domElement;
     canvas.tabIndex=0;
@@ -198,6 +198,20 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     renderer.shadowMap.type = T.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
+    const windowDepth=new T.Uniform<T.DataTexture|null>(null);
+    let depthRequest: AbortController | undefined;
+    async function loadWindowDepth(signal: AbortSignal) {
+      const response=await fetch(new URL('./assets/window-depth.bin.gz',import.meta.url),{signal});
+      if (!response.ok || !response.body) return;
+      const stream=response.body.pipeThrough(new DecompressionStream('gzip'));
+      const bytes=await new Response(stream).arrayBuffer();
+      if (signal.aborted || bytes.byteLength!==512*512*4*2) return;
+      const map=new T.DataTexture(new Uint16Array(bytes),512,512,T.RGBAFormat,T.HalfFloatType);
+      map.needsUpdate=true;
+      textures.push(map);
+      windowDepth.value=map;
+      needsDraw=true;
+    }
     const detailedLight=new T.Uniform(currentPrefs.current.scale===125);
     const scene=new T.Scene();
     let highProps:T.Group | undefined;
@@ -1076,7 +1090,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       const probes = loadRoomProbes(() => { needsDraw = true; });
       const shadows = loadRoomProbes(() => { needsDraw = true; }, true);
       textures.push(probes, shadows);
-      skipUnlitShading(scene, contactMap, probes, shadows, detailedLight);
+      skipUnlitShading(scene, contactMap, probes, shadows, detailedLight, windowDepth);
 
       applyHighMaterials(scene,detailedLight);
       enhancePatient(replacement?.scene ?? authored,detailedLight);
@@ -1094,6 +1108,11 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
 
     // Cover the full seated rig, including head turns and extended feet.
     // Keep animation time advancing offscreen so turning back stays seamless.
+    // This envelope includes head turns, the seated pose and all idle clips.
+    const idleBounds = new T.Box3(new T.Vector3(-6.55,-.12,1.98),new T.Vector3(-5.14,1.78,3.02));
+    const projectedIdle = new T.Box3();
+    const frameSize = new T.Vector2();
+    const retained = renderer.getContext().getContextAttributes()?.preserveDrawingBuffer;
     const patientBounds = new T.Box3(new T.Vector3(-6.95,-.35,1.42), new T.Vector3(-4.64,2.18,3.58));
     const patientView = new T.Frustum();
     const patientProjection = new T.Matrix4();
@@ -1216,7 +1235,11 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     resize.observe(host);
     const canMove=(x:number,z:number)=>!walls.some(w=>Math.abs(x-w.x)<w.w/2+.26 && Math.abs(z-w.z)<w.d/2+.26);
     travel.current = room => {
-      const [x,z] = {consult:[-4,3.6],exam:[4,2.3],lab:[-4,-3],plan:[4,-3]}[room];
+      // Approach the keyboard side, leaving room to step around the chair.
+      const [x,defaultZ] = {consult:[-4,3.6],exam:[4,2.3],lab:[-4,-3],plan:[4,-3]}[room];
+      const z = room==='lab' || room==='plan'
+        ? [-1.55,-1.85,-2.15].find(candidate=>canMove(x,candidate)) ?? defaultZ
+        : defaultZ;
       const target = room==='consult' ? {x:-5.99,z:2.5} : stations.find(s=>s.id===room)!;
       keys.current.clear();
       releaseStick();
@@ -1303,6 +1326,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       const next=clinicRooms.find(r=>r.id===(byPatient?'consult':station?.id));
       if(next!==nearby.current){nearby.current=next;setTarget(next);}
       if (pitch!==previousPitch) { previousPitch=pitch; needsDraw=true; }
+      const idleFrame = retained && detailedLight.value && !needsDraw && !previousMonitor && drewFirstFrame;
       const animatePatient = !wasToolOpen.current && region === 'consult';
       if (patientMixer && animatePatient) {
         if (!still) {
@@ -1362,6 +1386,10 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       }
       if (needsDraw && !authoredPending) {
         const viewCamera = openStation ? terminalCamera : camera;
+        if (detailedLight.value && !depthRequest) {
+          depthRequest=new AbortController();
+          void loadWindowDepth(depthRequest.signal).catch(() => { /* Keep analytic light offline. */ });
+        }
         if (detailedLight.value && plant && !highProps) {
           plant.visible=true;
           highProps=clinicProps(plant);
@@ -1377,7 +1405,26 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
           patientInView = patientView.setFromProjectionMatrix(patientProjection).intersectsBox(patientBounds);
         }
         const sampled=stats?.begin(time) ?? false;
+        // Keep the previous color buffer outside the animated area. Redraw
+        // all geometry inside it, including foreground occluders and depth.
+        let partial=false;
+        if (idleFrame && animatePatient && patientMixer && !still && !openStation) {
+          const {min,max}=projectedIdle.copy(idleBounds).applyMatrix4(patientProjection);
+          if (min.z > -1 && max.z < 1) {
+            const {x:w,y:h}=renderer.getSize(frameSize);
+            const left=Math.max(0,Math.floor((1+min.x)*w/2)-6);
+            const bottom=Math.max(0,Math.floor((1+min.y)*h/2)-6);
+            const right=Math.min(w,Math.ceil((1+max.x)*w/2)+6);
+            const top=Math.min(h,Math.ceil((1+max.y)*h/2)+6);
+            if (right>left && top>bottom && (right-left)*(top-bottom)<w*h*.85) {
+              renderer.setScissor(left,bottom,right-left,top-bottom);
+              renderer.setScissorTest(true);
+              partial=true;
+            }
+          }
+        }
         renderer.render(scene, viewCamera);
+        if (partial) renderer.setScissorTest(false);
         stats?.end(sampled,culled,enabled);
         needsDraw = false;
         if (!drewFirstFrame) {
@@ -1395,6 +1442,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     });
     return ()=>{
       window.removeEventListener('keydown',shortcut);
+      depthRequest?.abort();
       stats?.dispose();
       travel.current=null;
       disposed=true;
