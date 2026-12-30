@@ -1,3 +1,5 @@
+import {CaseNotes} from './CaseNotes';
+import {frameBudget} from './frameBudget';
 import {ClinicMap, mapPath} from './ClinicMap';
 import {clinicStats} from './clinicStats';
 import {ClinicSettings, loadPreferences, storageKey, type Preferences} from './ClinicSettings';
@@ -45,7 +47,8 @@ const stations = [
 const operatingRange = 2.85;
 
 
-export default function WalkableClinic({ patient, onTask, onBack, onChart, chartOpen, toolOpen, guided, progress, children }: {
+export default function WalkableClinic({ encounterId, patient, onTask, onBack, onChart, chartOpen, toolOpen, guided, progress, children }: {
+  encounterId: string;
   patient: string;
   onTask: (room: RoomId) => void;
   onBack: () => void;
@@ -1216,6 +1219,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     let stats:ReturnType<typeof clinicStats>|undefined;
     let needsDraw=true;
     const interiors=interiorProbes(()=>{needsDraw=true;});
+    const budgeter=frameBudget();
     const sizeDrawingBuffer = () => {
       const width = host.clientWidth;
       const height = Math.max(1,host.clientHeight);
@@ -1224,8 +1228,8 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       const high=detailedLight.value;
       const budget=high?3_686_400:2_073_600;
       const pixels=Math.sqrt(budget/Math.max(1,width*height));
-      const ratio=high?Math.min(2,window.devicePixelRatio*1.25,pixels)
-        :Math.min(window.devicePixelRatio,1.5,pixels)*scale/100;
+      const ratio=budgeter.scale*(high?Math.min(2,window.devicePixelRatio*1.25,pixels)
+        :Math.min(window.devicePixelRatio,1.5,pixels)*scale/100);
       if(canvas.width!==Math.floor(width*ratio)||canvas.height!==Math.floor(height*ratio))
         renderer.setDrawingBufferSize(width,height,ratio);
     };
@@ -1240,6 +1244,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       terminalCamera.aspect=camera.aspect;
       terminalCamera.updateProjectionMatrix();
       camera.updateProjectionMatrix();
+      budgeter.reset();
       sizeDrawingBuffer();
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
@@ -1422,11 +1427,16 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
           patientProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
           patientInView = patientView.setFromProjectionMatrix(patientProjection).intersectsBox(patientBounds);
         }
+        const needsDrawForResize=settings.adaptive && budgeter.sample(time,settings.fps);
+        if (needsDrawForResize) {
+          sizeDrawingBuffer();
+          needsDraw=true;
+        }
         const sampled=stats?.begin(time) ?? false;
         // Keep the previous color buffer outside the animated area. Redraw
         // all geometry inside it, including foreground occluders and depth.
         let partial=false;
-        if (idleFrame && animatePatient && patientMixer && !still && !openStation) {
+        if (!needsDrawForResize && idleFrame && animatePatient && patientMixer && !still && !openStation) {
           const {min,max}=projectedIdle.copy(idleBounds).applyMatrix4(patientProjection);
           if (min.z > -1 && max.z < 1) {
             const {x:w,y:h}=renderer.getSize(frameSize);
@@ -1534,6 +1544,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       {compact ? <div className="window-guide-body">{guideBody}</div> : guideBody}
     </details>}
     <div className={'simulation-stage'+(toolOpen?' has-tool':'')+(failed?' is-fallback':'')}>
+    {!toolOpen && <CaseNotes id={encounterId} patient={patient} restore={focusGame}/>}
     {failed ? <div className="simulation-fallback"><p role="status">The 3D view is unavailable on this device.</p>
       {clinicRooms.map(room=><button className="walk-fullscreen" key={room.id} onClick={()=>activate.current(room.id)}>{room.name}</button>)}
     </div> : <>
@@ -1555,6 +1566,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       </div>
     </>}
     {toolOpen && <div className="terminal-view">
+      <CaseNotes id={encounterId} patient={patient} restore={()=>terminalRef.current?.focus({preventScroll:true})}/>
       <div className="clinical-terminal" ref={terminalRef} tabIndex={-1} role="dialog"
         aria-label="Clinical terminal" onKeyDown={event => {
           if (event.key === 'Escape') {

@@ -552,7 +552,7 @@ function App() {
           {complete ? panels() :
             <div ref={floor} tabIndex={-1}>
               <Suspense fallback={<CaseLoader encounter/>}>
-                <WalkableClinic key={encounter.id} patient={String(brief.opening.name)}
+                <WalkableClinic key={encounter.id} encounterId={encounter.id} patient={String(brief.opening.name)}
                   onTask={destination => visitRoom(destination, true)}
                   onBack={() => setTool(null)}
                   onChart={() => setTool('chart')}

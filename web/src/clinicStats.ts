@@ -8,16 +8,22 @@ export function clinicStats(renderer: WebGLRenderer, panel: HTMLElement) {
   let query: WebGLQuery | null = null;
   let gpu = timer ? '…' : 'N/A';
   let start = performance.now(), frames = 0, fps = '…', lastSample = -Infinity;
-  let counts = '', dirty = false;
+  let calls=0, triangles=0, culledCount=0, culling=false;
+  let previous=0, longest=0, peak=0;
+  let dirty=false;
 
   let adapter: string | undefined;
   function show() {
     if (!adapter) {
       const ext = gl.getExtension('WEBGL_debug_renderer_info');
-      const name = String(gl.getParameter(ext?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER));
-      adapter = name.replace(/^ANGLE \([^,]+, /, '').split(/, | Direct3D/)[0].slice(0, 38);
+      const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+      // Firefox may substitute a representative model such as GTX 980.
+      adapter = name.match(/SwiftShader|llvmpipe|NVIDIA|Intel|AMD|Radeon|Apple|Adreno|Mali|PowerVR/i)?.[0] || 'WebGL 2';
     }
-    panel.textContent = fps+' FPS   GPU '+gpu+'\n'+counts+'\n'+gl.drawingBufferWidth+' × '+gl.drawingBufferHeight+'\n'+adapter;
+    const counts = calls+' draws   '+triangles.toLocaleString('en-US')+' tris\nCulling '+(culling?'ON':'OFF')+'   '+culledCount+' culled';
+    const timing = timer && gpu!=='N/A' ? '   GPU '+gpu : '';
+    panel.textContent = fps+' FPS'+timing+'\n'+counts+'\n'+gl.drawingBufferWidth+' × '+gl.drawingBufferHeight+
+      '   '+adapter+'\nSlowest frame  '+(peak ? peak.toFixed(1)+' ms' : '—');
   }
   function tick(now: number) {
     if (timer && query) {
@@ -35,6 +41,7 @@ export function clinicStats(renderer: WebGLRenderer, panel: HTMLElement) {
     }
     if (now - start >= 500) {
       fps = frames ? String(Math.round(frames*1000/(now-start))) : 'Idle · 0';
+      peak=longest; longest=0;
       start = now;
       frames = 0;
       dirty = true;
@@ -44,6 +51,8 @@ export function clinicStats(renderer: WebGLRenderer, panel: HTMLElement) {
   return {
     tick,
     begin(now: number) {
+      if (previous && now-previous<500) longest=Math.max(longest,now-previous);
+      previous=now;
       if (!timer || query || now-lastSample < 500) return false;
       lastSample = now;
       query = gl.createQuery();
@@ -54,9 +63,11 @@ export function clinicStats(renderer: WebGLRenderer, panel: HTMLElement) {
     end(sampled: boolean, culled: number, enabled: boolean) {
       if (timer && sampled) gl.endQuery(timer.TIME_ELAPSED_EXT);
       frames++;
-      const {calls,triangles} = renderer.info.render;
-      const next = calls+' draws   '+triangles.toLocaleString('en-US')+' tris\nCulling '+(enabled?'ON':'OFF')+'   '+culled+' culled';
-      if (next !== counts) { counts = next; show(); }
+      calls=renderer.info.render.calls;
+      triangles=renderer.info.render.triangles;
+      culledCount=culled;
+      culling=enabled;
+      if (!adapter) show();
     },
     dispose() { if (query) gl.deleteQuery(query); }
   };

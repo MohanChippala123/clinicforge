@@ -1,0 +1,23 @@
+.walk-clinic .case-notes {
+  position:absolute;right:0;top:50%;transform:translateY(-50%);z-index:7;
+  display:flex;align-items:center;max-width:100%;font:500 14px/1.4 system-ui,sans-serif;
+}
+.walk-clinic .case-notes button {display:flex;align-items:center;justify-content:center;cursor:pointer;border:0;min-width:36px;min-height:38px}
+.walk-clinic .case-notes .notes-tab {
+  flex-direction:column;gap:3px;background:#103e38;color:white;border-radius:10px 0 0 10px;
+  font:600 11px/1.2 system-ui;padding:9px 5px;box-shadow:0 2px 8px #00191130;
+}
+.walk-clinic .notes-sheet {
+  box-sizing:border-box;width:min(278px,calc(100vw - 60px));padding:6px 12px 10px;
+  background:#fffdf5;color:#18342e;border-radius:10px 0 0 10px;box-shadow:0 6px 26px #10282338;
+}
+.walk-clinic .notes-sheet>div {display:flex;align-items:center;justify-content:space-between}
+.walk-clinic .notes-sheet button {font-size:22px;background:transparent;color:inherit}
+.walk-clinic .notes-sheet textarea {
+  box-sizing:border-box;width:100%;height:clamp(85px,25dvh,215px);min-height:0;
+  color:#153b32;background:transparent;border:0;border-block:1px solid #d7ddd2;
+  padding:8px 2px;font:400 16px/1.5 system-ui;resize:none;border-radius:0;
+}
+.walk-clinic .notes-sheet small {font:500 11px/1.4 system-ui;color:#50645e}
+.walk-clinic .case-notes :focus-visible {outline:2px solid #298776;outline-offset:1px}
+@media(max-height:480px){.walk-clinic .notes-sheet textarea{height:80px}}
