@@ -20,7 +20,7 @@ import { enhancePatient, loadPatientShading, refinePatient, fitSeatedPose } from
 import { refineWindows } from './clinicWindows';
 import { refineFinishes } from './clinicFinishes';
 import { refineDetails, terminalDisplay } from './clinicDetails';
-import { boundClockTransmission, loadRoomProbes, prepareClinicRendering, skipUnlitShading } from './clinicRendering';
+import { prepareClockGlass, loadRoomProbes, prepareClinicRendering, skipUnlitShading } from './clinicRendering';
 import authoredLighting from './assets/preclinic-authored.json';
 import { clinicFootprints } from './authoredClinicFootprints';
 import { makeClinicArchitecture } from './clinicArchitecture';
@@ -218,6 +218,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     const detailedLight=new T.Uniform(currentPrefs.current.scale===125);
     const scene=new T.Scene();
     let highProps:T.Group | undefined;
+    let prepareProps: ((group:T.Group) => void) | undefined;
     let plant:T.Group | undefined;
     scene.background=new T.Color(0xe3ebe6);
     let reflectionProbe: T.WebGLRenderTarget | undefined;
@@ -1093,11 +1094,16 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       const probes = loadRoomProbes(() => { needsDraw = true; });
       const shadows = loadRoomProbes(() => { needsDraw = true; }, true);
       textures.push(probes, shadows);
-      skipUnlitShading(scene, contactMap, probes, shadows, detailedLight, windowDepth, interiors.anchor);
+      skipUnlitShading(scene, contactMap, probes, shadows, detailedLight, windowDepth);
+      prepareProps = group => {
+        skipUnlitShading(group, contactMap, probes, shadows, detailedLight, windowDepth);
+        interiors.register(group);
+      };
 
       applyHighMaterials(scene,detailedLight);
       enhancePatient(replacement?.scene ?? authored,detailedLight);
-      boundClockTransmission(renderer,scene);
+      prepareClockGlass(scene);
+      interiors.register(scene);
       renderer.shadowMap.needsUpdate = true;
       needsDraw = true;
     }, undefined, error => {
@@ -1395,7 +1401,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
         }
       }
       if (needsDraw && !authoredPending) {
-        if (reflectionProbe && plant) interiors.select(scene,reflectionProbe.texture,region,detailedLight.value);
+        if (reflectionProbe && plant) interiors.setHigh(detailedLight.value);
         const viewCamera = openStation ? terminalCamera : camera;
         if (detailedLight.value && !depthRequest) {
           depthRequest=new AbortController();
@@ -1406,6 +1412,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
           highProps=clinicProps(plant);
           scene.add(highProps);
           highProps.updateMatrixWorld(true);
+          prepareProps?.(highProps);
         }
         if(highProps) highProps.visible=detailedLight.value;
         const enabled=settings.scale!==125 && settings.culling && !!cullRooms;

@@ -10,8 +10,14 @@ export function clinicStats(renderer: WebGLRenderer, panel: HTMLElement) {
   let start = performance.now(), frames = 0, fps = '…', lastSample = -Infinity;
   let counts = '', dirty = false;
 
+  let adapter: string | undefined;
   function show() {
-    panel.textContent = fps+' FPS   GPU '+gpu+'\n'+counts;
+    if (!adapter) {
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const name = String(gl.getParameter(ext?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER));
+      adapter = name.replace(/^ANGLE \([^,]+, /, '').split(/, | Direct3D/)[0].slice(0, 38);
+    }
+    panel.textContent = fps+' FPS   GPU '+gpu+'\n'+counts+'\n'+gl.drawingBufferWidth+' × '+gl.drawingBufferHeight+'\n'+adapter;
   }
   function tick(now: number) {
     if (timer && query) {

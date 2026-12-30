@@ -485,65 +485,18 @@ export function prepareClinicRendering(scene: T.Scene, clickableScreens: Readonl
   };
 }
 
-// The authored clock is the clinic's only transmissive object. Three renders
-// all opaque surfaces a second time for its glass. Keep the original full-size
-// MSAA target, mip chain and physical material, but restrict the extra draws
-// to a padded sub-frustum around the glass. No changes to the main pass.
-export function boundClockTransmission(renderer:T.WebGLRenderer,scene:T.Scene) {
-  const glass:T.Mesh[]=[];
-  scene.traverseVisible(object=>{
-    if(!(object instanceof T.Mesh)) return;
-    const materials=Array.isArray(object.material)?object.material:[object.material];
-    for(const material of materials) {
-      if(material instanceof T.MeshPhysicalMaterial && material.transmission>0) glass.push(object);
-    }
+// A flat dial cover needs a reflection, but no refracted scene behind it.
+// Avoid allocating and resolving a second multisampled HDR buffer.
+export function prepareClockGlass(scene: T.Scene) {
+  scene.traverse(object => {
+    if (!(object instanceof T.Mesh)) return;
+    const glass = object.material;
+    if (!(glass instanceof T.MeshPhysicalMaterial) || glass.name !== 'wall_clock_glass'
+      || glass.thickness !== 0 || !glass.transmission) return;
+    glass.transmission = 0;
+    glass.transparent = true;
+    glass.opacity = .09;
+    glass.depthWrite = false;
+    glass.needsUpdate = true;
   });
-  const clock=glass[0];
-  if(glass.length!==1 || !(clock.material instanceof T.MeshPhysicalMaterial)
-    || clock.material.name!=='wall_clock_glass' || clock.material.thickness!==0) return;
-
-  const bounds=new T.Box3().setFromObject(clock);
-  const viewBounds=new T.Box3(), projection=new T.Matrix4(), crop=new T.Matrix4();
-  const rect=new T.Vector4(), area=new T.Frustum();
-  const draw=renderer.renderBufferDirect.bind(renderer);
-  let pass:T.WebGLRenderTarget|null=null;
-  let clipped=false;
-  renderer.renderBufferDirect=(camera,world,geometry,material,object,group)=>{
-    const target=renderer.getRenderTarget();
-    if(!target) pass=null;
-    else if(world===scene && target.samples>=4 && target.texture.generateMipmaps
-      && renderer.toneMapping===T.NoToneMapping && camera instanceof T.PerspectiveCamera) {
-      if(target!==pass){
-        pass=target;
-        clipped=false;
-        viewBounds.copy(bounds).applyMatrix4(camera.matrixWorldInverse);
-        // Projection is unbounded if the near plane intersects the clock.
-        if(viewBounds.max.z < -camera.near){
-          viewBounds.applyMatrix4(camera.projectionMatrix);
-          const w=target.width,h=target.height;
-          // Zero thickness means no displaced rays. Include both bicubic mip
-          // footprints (authored roughness map peaks at 91/255) and MSAA edges.
-          const pad=4*Math.pow(2,Math.ceil(Math.log2(w)*.4))+4;
-          const left=Math.max(0,Math.floor((viewBounds.min.x+1)*w*.5)-pad);
-          const right=Math.min(w,Math.ceil((viewBounds.max.x+1)*w*.5)+pad);
-          const bottom=Math.max(0,Math.floor((viewBounds.min.y+1)*h*.5)-pad);
-          const top=Math.min(h,Math.ceil((viewBounds.max.y+1)*h*.5)+pad);
-          const width=right-left,height=top-bottom;
-          if(width>0 && height>0 && width*height<w*h*.9){
-            rect.set(left,bottom,width,height);
-            // WebGLRenderer restores the default scissor on target change.
-            renderer.state.scissor(rect);
-            renderer.state.setScissorTest(true);
-            crop.set(w/width,0,0,(w-left-right)/width,
-              0,h/height,0,(h-bottom-top)/height,0,0,1,0,0,0,0,1);
-            projection.multiplyMatrices(crop,camera.projectionMatrix).multiply(camera.matrixWorldInverse);
-            area.setFromProjectionMatrix(projection);
-            clipped=true;
-          }
-        }
-      }
-      if(clipped && object.frustumCulled && !area.intersectsObject(object))return;
-    }
-    draw(camera,world,geometry,material,object,group);
-  };
 }
