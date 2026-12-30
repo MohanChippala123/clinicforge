@@ -126,6 +126,12 @@ export function enhancePatient(root:T.Object3D, detailedLight:T.Uniform<boolean>
           vec3 windowDir=normalize(vec3(-7.3,1.93,3.)-pt);
           float facing=dot(n,windowDir);
           float edge=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+          // Compress bright window light on the skin without flattening
+          // the darker beard, eyebrows or folds in clothing.
+          float luminance=dot(outgoingLight,vec3(.2126,.7152,.0722));
+          outgoingLight/=1.+skinWeightMask*.48*max(0.,luminance-.44);
+          float cheek=max(0.,dot(n,normalize(vec3(.76,.35,.54))));
+          outgoingLight+=skinWeightMask*diffuseColor.rgb*vec3(.18,.17,.15)*cheek;
           // Broad, warm scatter at the light terminator and cool grazing
           // highlights on woven fabric facing the consultation window.
           float wrap=max(0.,1.-abs(facing)*1.7);

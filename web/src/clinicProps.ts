@@ -1,3 +1,4 @@
+import { consultDetails } from './consultDetails';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -6,6 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 export function clinicProps(plant:T.Group) {
   const group=new T.Group();
   group.add(plant);
+  consultDetails(group);
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=1024;
   const ctx=canvas.getContext('2d');

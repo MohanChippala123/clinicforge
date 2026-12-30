@@ -1243,7 +1243,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     const canMove=(x:number,z:number)=>!walls.some(w=>Math.abs(x-w.x)<w.w/2+.26 && Math.abs(z-w.z)<w.d/2+.26);
     travel.current = room => {
       // Approach the keyboard side, leaving room to step around the chair.
-      const [x,defaultZ] = {consult:[-4,3.6],exam:[3.85,3.12],lab:[-4,-3],plan:[4,-3]}[room];
+      const [x,defaultZ] = {consult:detailedLight.value?[-4.39,3.24]:[-4,3.6],exam:[3.85,3.12],lab:[-4,-3],plan:[4,-3]}[room];
       const z = room==='lab' || room==='plan'
         ? [-1.55,-1.85,-2.15].find(candidate=>canMove(x,candidate)) ?? defaultZ
         : defaultZ;
@@ -1252,7 +1252,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       releaseStick();
       camera.position.set(x,1.62,z);
       yaw=Math.atan2(x-target.x,z-target.z);
-      pitch=room==='consult' ? -.24 : room==='exam' ? -.34 : -.28;
+      pitch=room==='consult' ? (detailedLight.value ? -.31 : -.24) : room==='exam' ? -.34 : -.28;
       needsDraw=true;
       canvas.focus({preventScroll:true});
     };
