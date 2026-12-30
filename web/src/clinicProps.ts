@@ -1,3 +1,4 @@
+import { addWorkstations } from './workstations';
 import { roomAccents } from './roomAccents';
 import { consultDetails } from './consultDetails';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -10,6 +11,7 @@ export function clinicProps(plant:T.Group) {
   group.add(plant);
   consultDetails(group);
   roomAccents(group);
+  addWorkstations(group);
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=1024;
   const ctx=canvas.getContext('2d');

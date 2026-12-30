@@ -188,6 +188,14 @@ const contactLighting = `
   reflectedLight.indirectDiffuse += material.diffuseContribution * vec3(.32,.42,.54) * sky * reach * access;
   reflectedLight.directSpecular *= (1.0 - 0.48 * enclosure) * mix(1., contact, floorWeight);
   if (clinicDetail) {
+    // Local task lamp pool on the planning desktop, masked to the
+    // worktop so light cannot leak through the desk to the floor.
+    if (surface.z < -3.22 && surface.z > -3.98 && surface.x > 4.21 &&
+        surface.x < 5.99 && height > .78 && height < .83) {
+      vec2 delta=(surface.xz-vec2(4.76,-3.51))*vec2(2.3,2.9);
+      float pool=(1.-smoothstep(.04,1.,dot(delta,delta)))*max(0.,worldNormal.y);
+      reflectedLight.directDiffuse+=material.diffuseContribution*pool*vec3(1.35,.91,.49);
+    }
     // Blend near-surface and broad occlusion at the baked probe spacing.
     vec3 stepUV = worldNormal.xzy * vec3(.0052,.0052,.025);
     float closeAO = texture(clinicProbes, probeUV - stepUV).r;
