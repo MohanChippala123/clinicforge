@@ -1135,6 +1135,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       new T.Box3(new T.Vector3(-6.04,.24,2.25),new T.Vector3(-5.43,.72,2.75)),
     ];
     const couch = new T.Box3(new T.Vector3(4.59,.24,4.06),new T.Vector3(6.71,.89,4.9));
+    const headrest = new T.Box3(new T.Vector3(4.64,.84,4.15),new T.Vector3(5.17,1.14,4.81));
     const hitPoint=new T.Vector3();
     const monitorAt = (event: PointerEvent) => {
       const rect = canvas.getBoundingClientRect();
@@ -1144,8 +1145,9 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       if(currentLocation==='consult' && patientHits.some(box=>
         ray.ray.intersectBox(box,hitPoint) && hitPoint.distanceTo(camera.position)<=operatingRange
       )) return 'consult' as const;
-      if (currentLocation==='exam' && ray.ray.intersectBox(couch,hitPoint)
-        && hitPoint.distanceTo(camera.position)<=operatingRange) return 'exam' as const;
+      if (currentLocation==='exam' && [couch,headrest].some(box=>
+        ray.ray.intersectBox(box,hitPoint) && hitPoint.distanceTo(camera.position)<=operatingRange
+      )) return 'exam' as const;
       const hit = ray.intersectObjects(screens,false)[0];
       const id = hit && monitorScreens.get(hit.object as T.Mesh);
       return hit && id === currentLocation && hit.distance <= operatingRange ? id : undefined;
