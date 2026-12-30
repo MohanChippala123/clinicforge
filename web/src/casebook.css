@@ -527,3 +527,73 @@
   }
   .walk-clinic > .motion-toast-host p {font-size:14px;line-height:1.35}
 }
+
+/* Windowed walkthrough only. Keep the fullscreen HUD and terminal layouts intact. */
+.studio.is-live .walk-clinic[data-windowed] {
+  position:relative;
+  --viewport-height:clamp(310px,calc(100dvh - 224px),950px);
+}
+.studio .walk-clinic[data-windowed] .walk-header {padding:4px 9px 4px 15px;min-height:52px}
+.studio .walk-clinic[data-windowed] .room-title :is(p,.walk-patient-title),
+.studio .walk-clinic[data-windowed] .sim-trigger>span,
+.studio .walk-clinic[data-windowed] .walk-prompt[data-action] {display:none}
+.studio .walk-clinic[data-windowed] .walk-header-actions {gap:0;margin-left:auto}
+.studio .walk-clinic[data-windowed] .walk-header-actions>.walk-fullscreen {
+  background:none;border:0;box-shadow:none;width:44px;height:44px;padding:0;
+}
+.studio .walk-clinic[data-windowed] .walk-header-actions>.walk-fullscreen:hover {background:#ffffff18}
+.studio .walk-clinic[data-windowed] .room-title {padding-right:110px;min-width:0}
+.studio .walk-clinic[data-windowed] .room-title h2 {font-size:16px;line-height:1.2}
+.studio .walk-clinic[data-windowed] .clinic-guide {position:static;border:0;padding:0;margin:0}
+.studio .walk-clinic[data-windowed] .clinic-guide summary {
+  position:absolute;top:4px;right:101px;z-index:4;display:flex;align-items:center;justify-content:center;
+  gap:7px;list-style:none;font:500 14px/1.2 system-ui;color:#dfefe9;min-height:44px;min-width:44px;
+  padding:0 9px;cursor:pointer;border-radius:8px;
+}
+.studio .walk-clinic[data-windowed] .clinic-guide summary::-webkit-details-marker {display:none}
+.studio .walk-clinic[data-windowed] .clinic-guide summary::before {
+  content:'?';border:1.5px solid currentColor;border-radius:50%;width:17px;height:17px;
+  display:grid;place-items:center;font:600 12px/1 system-ui;
+}
+.studio .walk-clinic[data-windowed] .clinic-guide[open] summary::before {content:'×';font-size:15px}
+.studio .walk-clinic[data-windowed] .clinic-guide summary:hover,
+.studio .walk-clinic[data-windowed] .clinic-guide[open] summary {background:#ffffff16}
+.studio .walk-clinic[data-windowed] .clinic-guide[open] {padding:0;overflow:visible}
+.studio .walk-clinic[data-windowed] .window-guide-body {
+  position:absolute;z-index:5;top:52px;right:0;width:min(100%,580px);box-sizing:border-box;
+  padding:14px 18px;max-height:calc(100% - 136px);overflow:auto;overscroll-behavior:contain;
+  color:#edf6f0;background:#12352f;border-radius:0 0 0 12px;box-shadow:0 12px 22px #071d2538;
+}
+.studio .walk-clinic[data-windowed] .window-guide-body ol {padding-left:20px}
+.studio .walk-clinic[data-windowed] .window-guide-body p {line-height:1.45;margin:7px 0}
+.studio .walk-clinic[data-windowed] .window-guide-body li {margin:8px 0}
+.studio .walk-clinic[data-windowed] .window-guide-body .simulation-checklist li {margin:0}
+.studio .walk-clinic[data-windowed] .clinic-guide .simulation-checklist {
+  display:flex;flex-wrap:wrap;justify-self:stretch;justify-content:flex-start;gap:6px;padding:0 0 8px
+}
+.studio .walk-clinic[data-windowed] .clinic-floorplan {width:120px}
+.studio .walk-clinic[data-windowed] .clinic-floorplan button {font-size:11px}
+.studio .walk-clinic[data-windowed] .walk-prompt {padding:7px 12px;font-size:14px;border-radius:9px}
+@media(min-width:761px) and (pointer:fine) {
+  .studio .walk-clinic[data-windowed] .clinic-guide~.walk-controls:not([hidden]) {
+    position:absolute;grid-area:auto;bottom:16px;right:16px;background:none;border:0;padding:0;z-index:3;
+  }
+  .studio .walk-clinic[data-windowed] .clinic-guide:not([open])~.walk-controls :is(.walk-move,.walk-look) {display:none}
+  .studio .walk-clinic[data-windowed] .walk-controls button.primary {min-height:44px;box-shadow:0 2px 10px #091f2440}
+  .studio .walk-clinic[data-windowed] .walk-controls button.primary::after {content:'E';margin-left:10px;border:1px solid #184b4055;border-radius:4px;padding:1px 5px;font-size:12px}
+  .studio .walk-clinic[data-windowed] .walk-prompt {max-width:calc(100% - 360px)}
+}
+@media(max-width:760px),(pointer:coarse) and (max-width:1024px) {
+  .studio.is-live .walk-clinic[data-windowed][data-stick=true] {--viewport-height:clamp(280px,calc(100dvh - 215px - env(safe-area-inset-bottom)),900px)}
+  .studio .walk-clinic[data-windowed] .clinic-guide summary {font-size:0;gap:0;right:96px}
+  .studio .walk-clinic[data-windowed] .room-title {padding-right:44px}
+  .studio .walk-clinic[data-windowed] .walk-header {padding-inline:9px 6px}
+  .studio .walk-clinic[data-windowed] .room-title h2 {font-size:15px}
+  .studio .walk-clinic[data-windowed] .clinic-floorplan {width:108px}
+  .studio .walk-clinic[data-windowed] .clinic-floorplan button {font-size:10px}
+  .studio .walk-clinic[data-windowed] .clinic-guide .simulation-checklist li {font-size:12px}
+}
+@media(pointer:coarse) and (max-height:520px) and (orientation:landscape){
+  .studio.is-live .walk-clinic[data-windowed][data-stick=true] {--viewport-height:calc(100dvh - 60px - env(safe-area-inset-bottom))}
+  .studio .walk-clinic[data-windowed] .walk-header {padding-left:calc(84px + env(safe-area-inset-left))}
+}

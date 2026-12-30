@@ -1489,26 +1489,18 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     plan:'Write your assessment in Care Planning'
   }[destination];
   const locationName = location === 'corridor' ? 'Corridor' : clinicRooms.find(room => room.id === location)?.name;
-  return <section ref={shell} data-stick={prefs.stick && !failed} className={'walk-clinic' + (expanded ? ' walk-expanded' : '')} aria-label="Walkable clinic">
-    <NoticeToast message={graphicsTip} onClose={dismissTip}/>
-    <header className="walk-header"><div className="room-title"><h2><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg>{locationName} <span className="walk-patient-title">· {patient}</span></h2>{failed ? <p>Choose a clinical station below.</p> : <p><span className="walk-keyboard-hint">WASD to walk · Drag to look</span><span className="walk-touch-hint">{prefs.stick?'Drag stick':'Hold arrows'} to walk · Swipe to look</span></p>}</div>
-      <div className="walk-header-actions">
-      {!failed && <ClinicSettings value={prefs} change={changePrefs} saved={saved} clearKeys={()=>{keys.current.clear();releaseStick();dismissTip()}}/>}
-      {!failed && <button type="button" className="walk-fullscreen" onClick={() => void toggleFullscreen()}>
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round"><path d={fullScreen||expanded?'M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6':'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6'}/></svg>
-        <span className="sr-only">{fullScreen || expanded ? 'Exit fullscreen' : 'Fullscreen'}</span>
-      </button>}</div>
-    </header>
-    <ul className="simulation-checklist" aria-label="Visit progress">
+  const compact=!expanded && !fullScreen && !failed && !toolOpen;
+  const checklist=<ul className="simulation-checklist" aria-label="Visit progress">
       {([['interview','Interview'],['exam','Examination'],['tests','Tests'],['plan','Assessment']] as const).map(([id,label],i)=>
         <li key={id} className={progress[id]?'done':destination===['consult','exam','lab','plan'][i]?'up-next':''}><span aria-hidden="true">{progress[id]?'✓':i+1}</span> {label}<span className="sr-only">{progress[id]?' recorded':' not recorded'}</span></li>)}
-    </ul>
-    {!toolOpen && <details className="clinic-guide">
-      <summary>{guided?'How to play':'Room guide'}</summary>
+    </ul>;
+  const guideBody=<>
+      {compact && checklist}
+      {compact && !guided && <p>Use WASD or the movement buttons to walk. Drag to look around. Select a room on the map to go there.</p>}
       {guided && !failed && <div className="floor-tutorial">
         <p><strong>1. Find the room.</strong> The gold pointer on the map is you. The mint room is your next stop. Turn until the arrow beside your task points up, then walk forward. If it points down, turn around.</p>
         <p><strong>2. Move and look.</strong> Hold W to walk, S to back up, and A or D to move sideways. Drag to look around. On a phone, {prefs.stick?'drag the lower-left stick':'hold the arrow buttons'} to move and swipe the scene to turn.</p>
-        <p><strong>3. Open a station.</strong> Select a room on the minimap to go there, or walk to the patient, exam couch or a computer. Press E or use the button below the scene. Select “Explain this step” for help. “Leave monitor” returns you to the room.</p>
+        <p><strong>3. Open a station.</strong> Select a room on the minimap to go there, or walk to the patient, exam couch or a computer. Press E or use the action button. Select “Explain this step” for help. “Leave monitor” returns you to the room.</p>
         <p><strong>4. Build your case.</strong> Each checkmark records progress. You can revisit a room without losing findings. Open Patient chart at a station to compare your notes.</p>
       </div>}
       {(!guided || failed) && <p>{failed ? 'Choose a station below to use its clinical tools.'
@@ -1518,6 +1510,21 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
           event.currentTarget.closest('details')?.removeAttribute('open');
           travel.current?.(room.id);
         }}>Go to room →</button>}</li>)}</ol>
+  </>;
+  return <section data-windowed={compact || undefined} ref={shell} data-stick={prefs.stick && !failed} className={'walk-clinic' + (expanded ? ' walk-expanded' : '')} aria-label="Walkable clinic">
+    <NoticeToast message={graphicsTip} onClose={dismissTip}/>
+    <header className="walk-header"><div className="room-title"><h2><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg>{locationName} <span className="walk-patient-title">· {patient}</span></h2>{failed ? <p>Choose a clinical station below.</p> : <p><span className="walk-keyboard-hint">WASD to walk · Drag to look</span><span className="walk-touch-hint">{prefs.stick?'Drag stick':'Hold arrows'} to walk · Swipe to look</span></p>}</div>
+      <div className="walk-header-actions">
+      {!failed && <ClinicSettings value={prefs} change={changePrefs} saved={saved} clearKeys={()=>{keys.current.clear();releaseStick();dismissTip()}}/>}
+      {!failed && <button type="button" className="walk-fullscreen" onClick={() => void toggleFullscreen()}>
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round"><path d={fullScreen||expanded?'M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6':'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6'}/></svg>
+        <span className="sr-only">{fullScreen || expanded ? 'Exit fullscreen' : 'Fullscreen'}</span>
+      </button>}</div>
+    </header>
+    {!compact && checklist}
+    {!toolOpen && <details className="clinic-guide">
+      <summary aria-label={guided?'How to play':'Room guide'}>{guided?'How to play':'Room guide'}</summary>
+      {compact ? <div className="window-guide-body">{guideBody}</div> : guideBody}
     </details>}
     <div className={'simulation-stage'+(toolOpen?' has-tool':'')+(failed?' is-fallback':'')}>
     {failed ? <div className="simulation-fallback"><p role="status">The 3D view is unavailable on this device.</p>
@@ -1534,7 +1541,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
             <path d="m44 14 6-6 6 6M44 86l6 6 6-6M14 44l-6 6 6 6M86 44l6 6-6 6"/>
           </svg><div ref={thumb}/>
         </div>}
-        <div className="walk-prompt" aria-live="polite">{!sceneReady ? 'Loading the clinic…' : guided && destination && (location!==destination || !target) ? <>
+        <div className="walk-prompt" data-action={sceneReady && !!target && (!destination || destination===location) || undefined} aria-live="polite">{!sceneReady ? 'Loading the clinic…' : guided && destination && (location!==destination || !target) ? <>
           <span key="route-arrow" className="route-arrow" ref={routeArrow} aria-hidden="true">↑</span>
           <span>{location==='corridor'?roomHint:location!==destination?'Return to the corridor · '+roomHint:location==='consult'?'Walk up to the patient or the consultation computer':location==='exam'?'Walk toward the exam couch or computer':'Walk toward the computer to use this station'}</span>
         </> : target ? <><span className="walk-keyboard-hint">{target.id==='consult' ? 'Select '+patient.split(' ')[0]+' or press E to interview' : 'Press E to open '+target.name}</span><span className="walk-touch-hint">{target.id==='consult' ? 'Tap '+patient.split(' ')[0]+' to interview' : target.id==='exam' ? 'Tap Examine' : 'Tap Use monitor'}</span></> : guided && progress.plan ? 'Return to Care Planning to review and submit your draft.' : 'Approach a monitor in any room.'}</div>
@@ -1573,7 +1580,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
           <button type="button" aria-label="Turn left" {...hold('arrowleft')}>↶</button>
           <button type="button" aria-label="Turn right" {...hold('arrowright')}>↷</button>
         </div>
-        {target && <button type="button" className="primary" onClick={()=>activate.current(target.id)}>{target?.id==='consult'?'Interview':target.id==='exam'?'Examine':'Use monitor'}</button>}
+        {target && <button type="button" className="primary" aria-label={target.id==='consult'?'Interview':target.id==='exam'?'Examine':'Use monitor'} aria-keyshortcuts="E" onClick={()=>activate.current(target.id)}>{target?.id==='consult'?'Interview':target.id==='exam'?'Examine':'Use monitor'}</button>}
       </div>}
   </section>;
 }
