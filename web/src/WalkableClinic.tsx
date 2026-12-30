@@ -1,3 +1,4 @@
+import {ClinicMap, mapPath} from './ClinicMap';
 import {clinicStats} from './clinicStats';
 import {ClinicSettings, loadPreferences, storageKey, type Preferences} from './ClinicSettings';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -73,7 +74,8 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
   };
   const routeArrow=useRef<HTMLSpanElement>(null);
   const routeGoal=useRef<RoomId | undefined>(undefined);
-  const playerMarker=useRef<HTMLSpanElement>(null);
+  const playerMarker=useRef<SVGGElement>(null);
+  const mapRoute=useRef<SVGPolylineElement>(null);
   const [fullScreen, setFullScreen]=useState(false);
   const [expanded, setExpanded]=useState(false);
   const thumb=useRef<HTMLDivElement>(null);
@@ -1255,6 +1257,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       canvas.focus({preventScroll:true});
     };
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let pathX=NaN, pathZ=NaN, pathGoal:RoomId|undefined;
     let markerX = NaN, markerZ = NaN, markerYaw = NaN, previousPitch = NaN;
     let previousMonitor: RoomId | undefined;
     let drewFirstFrame = false;
@@ -1296,12 +1299,11 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       }
       if (p.x !== markerX || p.z !== markerZ || yaw !== markerYaw) {
         markerX=p.x; markerZ=p.z; markerYaw=yaw; needsDraw=true;
-        const marker=playerMarker.current;
-        if (marker) {
-          marker.style.left = `${50 + p.x * 4.1}%`;
-          marker.style.top = `${50 + p.z * 4.1}%`;
-          marker.style.transform = `translate(-50%, -50%) rotate(${-yaw}rad)`;
-        }
+        playerMarker.current?.setAttribute('transform',`translate(${p.x} ${p.z}) rotate(${-yaw*180/Math.PI})`);
+      }
+      if (mapRoute.current && (p.x!==pathX || p.z!==pathZ || pathGoal!==routeGoal.current)) {
+        pathX=p.x; pathZ=p.z; pathGoal=routeGoal.current;
+        mapRoute.current.setAttribute('points',mapPath(pathX,pathZ,pathGoal));
       }
       const region = Math.abs(p.x) > 1.85
         ? stations.find(item => Math.sign(item.x) === Math.sign(p.x) && Math.sign(item.z) === Math.sign(p.z))?.id ?? 'corridor'
@@ -1504,7 +1506,7 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
       {guided && !failed && <div className="floor-tutorial">
         <p><strong>1. Find the room.</strong> The gold pointer on the map is you. The mint room is your next stop. Turn until the arrow beside your task points up, then walk forward. If it points down, turn around.</p>
         <p><strong>2. Move and look.</strong> Hold W to walk, S to back up, and A or D to move sideways. Drag to look around. On a phone, {prefs.stick?'drag the lower-left stick':'hold the arrow buttons'} to move and swipe the scene to turn.</p>
-        <p><strong>3. Open a station.</strong> Approach the patient, exam couch or a computer. Press E or use the button below the scene. Select “Explain this step” for help. “Leave monitor” returns you to the room.</p>
+        <p><strong>3. Open a station.</strong> Select a room on the minimap to go there, or walk to the patient, exam couch or a computer. Press E or use the button below the scene. Select “Explain this step” for help. “Leave monitor” returns you to the room.</p>
         <p><strong>4. Build your case.</strong> Each checkmark records progress. You can revisit a room without losing findings. Open Patient chart at a station to compare your notes.</p>
       </div>}
       {(!guided || failed) && <p>{failed ? 'Choose a station below to use its clinical tools.'
@@ -1521,16 +1523,8 @@ export default function WalkableClinic({ patient, onTask, onBack, onChart, chart
     </div> : <>
       <div className="walk-screen" inert={toolOpen}><div className="walk-viewport" ref={viewport}/><div style={{display:prefs.reticle?undefined:"none"}} className="walk-reticle" aria-hidden="true">+</div>
         <div ref={statsPanel} className="clinic-stats" hidden={!prefs.stats || toolOpen} aria-label="Rendering statistics"/>
-        <div style={{display:prefs.map?undefined:"none"}} className="walk-minimap" role="img" aria-label={'Clinic minimap. Current location: '+locationName}>
-          <div className="walk-minimap-plan" data-next={destination} aria-hidden="true">
-            <span className={location==='lab'?'here':''} title="Diagnostics Lab">Lab</span>
-            <span className={location==='plan'?'here':''} title="Care Planning Office">Plan</span>
-            <span className={location==='consult'?'here':''} title="Consultation Suite">Consult</span>
-            <span className={location==='exam'?'here':''} title="Examination Bay">Exam</span>
-            <span className={'walk-minimap-passage '+(location==='corridor'?'here':'')}/>
-          </div>
-          <span className="walk-minimap-player" ref={playerMarker} aria-hidden="true"/>
-        </div>
+        <ClinicMap hidden={!prefs.map} location={location} goal={destination} marker={playerMarker}
+          line={mapRoute} ready={sceneReady} jump={room=>travel.current?.(room)}/>
         {prefs.stick && !toolOpen && <div className="walk-stick" aria-hidden="true"
           onPointerDown={startStick} onPointerMove={moveStick} onPointerUp={releaseStick}
           onPointerCancel={releaseStick} onLostPointerCapture={releaseStick}>
