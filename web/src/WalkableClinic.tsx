@@ -47,8 +47,9 @@ const stations = [
 const operatingRange = 2.85;
 
 
-export default function WalkableClinic({ encounterId, patient, onTask, onBack, onChart, chartOpen, toolOpen, guided, progress, children }: {
+export default function WalkableClinic({ encounterId, returnVisit=false, patient, onTask, onBack, onChart, chartOpen, toolOpen, guided, progress, children }: {
   encounterId: string;
+  returnVisit?:boolean;
   patient: string;
   onTask: (room: RoomId) => void;
   onBack: () => void;
@@ -1503,7 +1504,7 @@ export default function WalkableClinic({ encounterId, patient, onTask, onBack, o
     consult:'Meet '+patient.split(' ')[0]+' in Consultation',
     exam:'Collect a finding in the Examination Bay',
     lab:'Review a result in the Diagnostics Lab',
-    plan:'Write your assessment in Care Planning'
+    plan:returnVisit?'Defend your handoff in Care Planning':'Write your assessment in Care Planning'
   }[destination];
   const locationName = location === 'corridor' ? 'Corridor' : clinicRooms.find(room => room.id === location)?.name;
   const compact=!expanded && !fullScreen && !failed && !toolOpen;
@@ -1514,7 +1515,8 @@ export default function WalkableClinic({ encounterId, patient, onTask, onBack, o
   const guideBody=<>
       {compact && checklist}
       {compact && !guided && <p>Use WASD or the movement buttons to walk. Drag to look around. Select a room on the map to go there.</p>}
-      {guided && !failed && <div className="floor-tutorial">
+      {returnVisit && <p>Walk or use the map to visit each station. Pin one clue in each of the first three rooms, then choose a plan supported by all three. You can replace a clue at its station.</p>}
+      {guided && !returnVisit && !failed && <div className="floor-tutorial">
         <p><strong>1. Find the room.</strong> The gold pointer on the map is you. The mint room is your next stop. Turn until the arrow beside your task points up, then walk forward. If it points down, turn around.</p>
         <p><strong>2. Move and look.</strong> Hold W to walk, S to back up, and A or D to move sideways. Drag to look around. On a phone, {prefs.stick?'drag the lower-left stick':'hold the arrow buttons'} to move and swipe the scene to turn.</p>
         <p><strong>3. Open a station.</strong> Select a room on the minimap to go there, or walk to the patient, exam couch or a computer. Press E or use the action button. Select “Explain this step” for help. “Leave monitor” returns you to the room.</p>
@@ -1522,7 +1524,7 @@ export default function WalkableClinic({ encounterId, patient, onTask, onBack, o
       </div>}
       {(!guided || failed) && <p>{failed ? 'Choose a station below to use its clinical tools.'
         : 'Walk to a station and click or tap its monitor. You can also press E nearby.'}</p>}
-      <ol>{clinicRooms.map(room => <li key={room.id}><strong>{room.name}</strong><p>{room.guidance}</p>
+      <ol>{clinicRooms.map(room => <li key={room.id}><strong>{room.name}</strong><p>{returnVisit?({consult:'Find out what has changed since the first visit.',exam:'Check whether the observations support the story.',lab:'Verify the source and timing of the results.',plan:'Compare the three clues and revise your plan.'})[room.id]:room.guidance}</p>
         {!failed && <button className="room-jump" disabled={!sceneReady} aria-label={'Go to '+room.name} onClick={event=>{
           event.currentTarget.closest('details')?.removeAttribute('open');
           travel.current?.(room.id);

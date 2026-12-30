@@ -1,3 +1,4 @@
+import {ReturnVisit} from './ReturnVisit';
 import {courseState,lessons,lessonGoals,courseGaps} from './course';
 import {VisitGuide,ActionHelp} from './VisitGuide';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
@@ -554,7 +555,7 @@ function App() {
             }
             setShowReport(!showReport);
           }}><span className="motion-direction" key={String(showReport)} aria-hidden="true">{showReport ? '↻' : '←'}</span><StateLabel text={showReport ? 'Open replay' : 'View debrief'}/></button>}<button className="secondary" disabled={busy} onClick={() => void start()}>{complete ? 'Try again' : 'New attempt'}</button></div></div>
-          {complete && report && showReport ? <div className="report-layout motion-reveal"><div className="report-main"><div className="course-feedback">
+          {complete && report && showReport ? <div className="report-layout motion-reveal"><div className="report-main"><ReturnVisit key={encounter.id} id={encounter.id} caseId={encounter.caseId} name={String(brief.opening.name)} prior={submittedDiagnosis?eventText(submittedDiagnosis):''}/><div className="course-feedback">
               {gaps.length>0 && <p><strong>For course credit on this case</strong> · {gaps.join(' · ')}</p>}
               <strong>{unlocked===records.length?'You completed all four lessons':('Lesson '+(unlocked+1)+' · '+records[unlocked].skill)}</strong>
               <p>{unlocked===records.length?'Replay any lesson to improve your best score.':records[unlocked].id===brief.id ?
