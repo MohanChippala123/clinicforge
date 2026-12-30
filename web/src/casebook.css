@@ -597,3 +597,66 @@
   .studio.is-live .walk-clinic[data-windowed][data-stick=true] {--viewport-height:calc(100dvh - 60px - env(safe-area-inset-bottom))}
   .studio .walk-clinic[data-windowed] .walk-header {padding-left:calc(84px + env(safe-area-inset-left))}
 }
+
+/* Let the clinic be the first thing visible under the site navigation.
+   Keep the case record and restart action in a single strip below it. */
+@media (min-height:521px), (pointer:fine) {
+  .studio.is-live:has(.walk-clinic[data-windowed]) main {
+    display:flex;flex-direction:column;width:100%;max-width:none;margin:0;padding:0;
+  }
+  .studio.is-live:has(.walk-clinic[data-windowed]) .rail nav [aria-current=page] {display:none}
+  .studio.is-live:has(.walk-clinic[data-windowed]) .encounter-heading {
+    order:2;margin:0;padding:12px 2vw 3px;align-items:center;display:flex;justify-content:space-between;gap:10px
+  }
+  .studio.is-live:has(.walk-clinic[data-windowed]) .encounter-heading>div:first-child {
+    display:flex;align-items:baseline;gap:6px 16px;flex-wrap:wrap
+  }
+  .studio.is-live:has(.walk-clinic[data-windowed]) .encounter-heading h1 {font-size:20px;margin:0}
+  .studio.is-live:has(.walk-clinic[data-windowed]) .encounter-heading p {margin:0;font-size:13px}
+  .studio.is-live:has(.walk-clinic[data-windowed]) .training-label {
+    order:3;margin:0;padding:0 2vw 10px;text-align:left;font-size:12px
+  }
+  .studio.is-live .walk-clinic[data-windowed]:has(.clinic-guide) {
+    --viewport-height:max(310px,calc(100dvh - 136px));
+    border:none;border-radius:0;display:block;margin:0;
+  }
+  .studio .walk-clinic[data-windowed] .simulation-stage,
+  .studio .walk-clinic[data-windowed] .walk-screen {border:0;border-radius:0}
+  .studio .walk-clinic[data-windowed] .walk-header {
+    position:absolute;inset:0 0 auto;z-index:4;display:flex;align-items:flex-start;
+    background:linear-gradient(#071916a8,transparent);height:100px;
+    padding:12px 16px 0 20px;pointer-events:none;border:0;
+  }
+  .studio .walk-clinic[data-windowed] .room-title {padding:0;min-width:0;max-width:calc(100% - 148px)}
+  .studio .walk-clinic[data-windowed] .room-title h2 {
+    min-height:44px;margin:0;color:white;text-shadow:0 1px 4px #061615;line-height:1.15
+  }
+  .studio .walk-clinic[data-windowed] .room-title h2 svg {color:white}
+  .studio .walk-clinic[data-windowed] .walk-header-actions {
+    background:#102c29e8;border-radius:24px;pointer-events:auto;padding-left:44px;gap:0;
+  }
+  .studio .walk-clinic[data-windowed] .walk-header-actions>.walk-fullscreen {border-radius:50%}
+  .studio .walk-clinic[data-windowed] .clinic-guide summary {
+    top:12px;right:104px;font-size:0;gap:0;padding:0;border-radius:50%;color:white;z-index:5
+  }
+  .studio .walk-clinic[data-windowed] .window-guide-body {
+    top:64px;right:12px;border-radius:14px;width:min(580px,calc(100% - 24px));max-height:calc(100% - 152px)
+  }
+  .studio .walk-clinic[data-windowed] .clinic-floorplan {top:auto;bottom:16px;left:16px;right:auto}
+  .studio .walk-clinic[data-windowed] .clinic-stats:not([hidden]) {top:68px}
+  .studio .walk-clinic[data-windowed] .walk-reticle {opacity:.6}
+}
+@media(min-height:521px) and (max-width:760px), (min-height:521px) and (max-width:1024px) and (pointer:coarse) {
+  .studio.is-live .walk-clinic[data-windowed][data-stick=true]:has(.clinic-guide) {
+    --viewport-height:max(280px,calc(100dvh - 157px - env(safe-area-inset-bottom)));
+  }
+  .studio .walk-clinic[data-windowed] .walk-header {padding:8px 8px 0 12px}
+  .studio .walk-clinic[data-windowed] .clinic-guide summary {right:96px;top:8px}
+  .studio .walk-clinic[data-windowed] .clinic-floorplan {left:auto;right:8px;top:62px;bottom:auto}
+  .studio .walk-clinic[data-windowed][data-stick=true] .walk-prompt {top:62px;left:8px}
+  .studio .walk-clinic[data-windowed][data-stick=true] .clinic-stats:not([hidden]) {top:158px}
+  .studio.is-live:has(.walk-clinic[data-windowed]) .encounter-heading {padding:10px 12px 4px}
+  .studio.is-live:has(.walk-clinic[data-windowed]) .training-label {padding-left:12px}
+  .studio.is-live:has(.walk-clinic[data-windowed]) .heading-buttons {flex:none}
+  .studio.is-live:has(.walk-clinic[data-windowed]) .encounter-heading h1 {font-size:18px}
+}
