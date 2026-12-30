@@ -62,7 +62,7 @@ def check_submission(e,body):
         raise HTTPException(422,'Collect two different history details, an examination and a test result.')
     if body.historyId not in facts_seen(e) or body.testId not in tests or body.interpretationId not in dict(profile[4]):
         raise HTTPException(422,'Choose a recorded history detail, a returned test and an interpretation.')
-    if any(v['type']=='decision_followup' for v in e['events']) and not any(v['type']=='decision_closed' for v in e['events']):
+    if any(v['type'] in ('decision_open','decision_followup') for v in e['events']) and not any(v['type']=='decision_closed' for v in e['events']):
         raise HTTPException(422,'Finish the patient follow-up before submitting.')
     if body.responseId not in ('review','reassure','wait'):
         raise HTTPException(422,'Respond to the patient’s question before submitting.')

@@ -306,10 +306,12 @@ function App() {
   const pendingDecision=decision && decision.type!=='decision_closed';
   function decisionPanel() {
     if(!decision || complete)return null;
+    const callback=decision.payload.stage==='callback';
     const options=(decision.payload.options ?? []) as {id:string;label:string}[];
     return <section className="case-decision" aria-live="polite">
-      <strong>{decision.type==='decision_closed' ? 'Handoff outcome' : decision.type==='decision_open' ? 'A question before you leave' : 'Agree on the next step'}</strong>
-      <p>{eventText(decision)}</p>
+      <strong>{decision.type==='decision_closed' ? 'Handoff outcome' : decision.type==='decision_open' ? 'A question before you leave' : callback ? 'Later that day · Patient callback' : 'Agree on the next step'}</strong>
+      {callback && <p><small>Earlier · {String(decision.payload.prior)}</small></p>}
+      <p>{callback ? '“'+eventText(decision)+'”' : eventText(decision)}</p>
       {Boolean(decision.payload.task) && <p>{String(decision.payload.task)}</p>}
       {options.map(option=><button type="button" key={option.id} className="secondary" disabled={busy}
         onClick={()=>void takeAction({...option,kind:'decision',available:true})}>{option.label}</button>)}

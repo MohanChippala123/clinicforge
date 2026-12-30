@@ -66,7 +66,14 @@ def choose_path(client,e,index=0,safe=True):
     follow=e['events'][-1]
     assert follow['type']=='decision_followup'
     option=next(o for o in follow['payload']['options'] if (o['label']==route[4])==safe)
-    return act(client,e,option['id'],kind='decision').json()
+    e=act(client,e,option['id'],kind='decision').json()
+    from api.branches import CALLBACKS
+    callback=e['events'][-1]['payload']
+    assert callback['stage']=='callback'
+    prompt,best,*_=CALLBACKS[e['caseId']][route[0]]
+    assert callback['text']==prompt
+    answer=next(o for o in callback['options'] if o['label']==best)
+    return act(client,e,answer['id'],kind='decision').json()
 
 def finish(client, e):
     e=prepare(client,e)
@@ -519,6 +526,7 @@ def test_v2_safety_and_reasoning_limits(client,override,limit):
     e=prepare(client,create(client))
     for test in ('cbc','ferritin'):
         e=act(client,e,test).json()
+    e=choose_path(client,e)
     result=client.post(f"/encounters/{e['id']}/submit",json={**submission(e),**override}).json()
     assert result['evaluation']['score']<=limit
     assert 'Score capped' in next(v for v in result['events'] if v['type']=='supervisor_review')['payload']['text']
@@ -665,3 +673,25 @@ def test_router_preserves_progressive_answer_context(monkeypatch):
         {'type':'patient_utterance_final'}, {'type':'fact_disclosed','payload':{'itemId':'timeline'}}]}
     history=[{'role':'assistant','content':'A shorter answer.'}]
     assert patient_model.conversational_reply(encounter,'Was that recent?',history)[2]=='groq_topic_router'
+
+def test_callback_cannot_be_skipped_or_replayed(client):
+    from api.branches import CASES, CALLBACKS
+    e=act(client,prepare(client,create(client)),'ferritin').json()
+    submit_url='/encounters/'+e['id']+'/submit'
+    assert client.post(submit_url,json=submission(e)).status_code==422
+    e=act(client,e,'visit',kind='decision').json()
+    response=next(o for o in e['events'][-1]['payload']['options'] if o['label']==CASES['fatigue-01'][1][0][4])
+    e=act(client,e,response['id'],kind='decision').json()
+    assert client.post(submit_url,json=submission(e)).status_code==422
+    best=CALLBACKS['fatigue-01']['visit'][1]
+    wrong=next(o for o in e['events'][-1]['payload']['options'] if o['label']!=best)
+    e=act(client,e,wrong['id'],kind='decision').json()
+    feedback=e['events'][-1]['payload']
+    assert feedback['retry'] and len(feedback['options'])==2
+    assert wrong['label'] not in [o['label'] for o in feedback['options']]
+    assert act(client,e,wrong['id'],kind='decision').status_code==422
+    assert client.post(submit_url,json=submission(e)).status_code==422
+    answer=next(o for o in feedback['options'] if o['label']==best)
+    e=act(client,e,answer['id'],kind='decision').json()
+    assert 'revised' in e['events'][-1]['payload']['text']
+    assert client.post(submit_url,json=submission(e)).status_code==200
