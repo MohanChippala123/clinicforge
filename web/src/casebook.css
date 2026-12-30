@@ -678,3 +678,6 @@
 .studio .return-finding {border-top:1px solid #ccdcd5;padding:12px 0}
 .studio .return-work p {margin:8px 0 15px}
 @media(max-width:520px){.studio .return-top {font-size:12px;gap:6px}.studio .return-top button{padding:6px;font-size:12px}}
+.studio .return-switch{display:flex;gap:4px;flex-wrap:wrap;margin:12px 0 0;border-bottom:1px solid #c5d8cd}
+.studio .return-switch button{border:0;border-radius:0;padding:12px;background:transparent;color:#34544b;font:inherit;cursor:pointer}
+.studio .return-switch button[aria-pressed=true]{box-shadow:inset 0 -3px #246753;color:#123b30;font-weight:650}

@@ -31,3 +31,42 @@ export const returns:Record<string,Visit>={
   plans:[['Exclude the unmatched report and hand off the verified findings','You caught a record mismatch before it changed the assessment.',true],['Use the screenshot as the latest result','The newer document belongs to someone else.'],['Combine both reports into a single trend','Matching reference ranges do not establish patient identity.']]
  }
 };
+
+// Counterfactuals replay the same week. An old conclusion is deliberately
+// available again so players must check whether its premise still holds.
+export const alternatives:Record<string,Visit>={
+ 'fatigue-01':{
+  opening:'I got a message saying the repeat test was done. I never made it to the lab.',
+  consult:[['Ask what has continued','The bleeding stopped before my last shift.'],['Ask about sleep','I slept better yesterday.'],['Trace the appointment','I checked in on my phone, but left for work before anyone took blood.',true]],
+  exam:[['Compare appearance','The examiner describes the patient as more alert.'],['Review the collection log','The nurse recorded a visit but no specimen collection.',true],['Check the old exam','Pallor was recorded at the original visit.']],
+  lab:[['Check collection dates','The banner shows today’s date.'],['Check the specimen number','The report has the original specimen number. Today’s date is the reprint date.',true],['Read the summary banner','The portal says “complete”.']],
+  plans:[[returns['fatigue-01'].plans[1][0],'The bleeding stopped. The problem is whether a repeat sample exists.'],['Flag the duplicate report and arrange a feasible collection with the team','Check-in, collection and report printing are different events. You verified which ones actually happened.',true],['Use the reprinted result as evidence of no improvement','The same sample cannot establish a trend.']]
+ },
+ 'breathing-01':{
+  opening:'I finished every sprint. Now the coach wants me to send my whole chart to the team chat.',
+  consult:[['Reconstruct the session','I finished practice and stayed for the team meeting.'],['Ask what I agreed to share','I agreed to a private discussion with the coach about practice limits, nothing else.',true],['Ask about symptoms now','I’m fine sitting here today.']],
+  exam:[['Check who attended','The coach left before the review. The patient asked to speak alone.',true],['Read the resting check','The resting observations were recorded this morning.'],['Check attendance','The practice log confirms attendance.']],
+  lab:[['Read the paired readings','Both readings are still in the record.'],['Preview the proposed attachment','The export includes unrelated visit notes and identifiers, not just the activity summary.',true],['Check test dates','The last test was at the previous appointment.']],
+  plans:[['Forward the chart privately to the coach','A private channel does not expand the scope of permission.'],[returns['breathing-01'].plans[2][0],'There was no interrupted sprint this time. What did the patient authorize?'],['Confirm the agreed scope and discuss a limited summary with the supervisor','You separated the patient’s permission for a conversation from permission to distribute records.',true]]
+ },
+ 'sleep-01':{
+  opening:'I followed the fasting instructions this time. The lab says my repeat test is missing.',
+  consult:[['Verify the collection visit','I went to the other branch before breakfast. They printed a receipt under my old surname.',true],['Ask about the rota','I’m working days this week.'],['Ask about the tracker','It shows six hours of sleep.']],
+  exam:[['Review today’s intake','The nurse recorded today’s weight.'],['Compare registration details','The intake record lists a recent name change and two chart numbers.',true],['Check the schedule','The visit was booked for the morning.']],
+  lab:[['Trace the accession','The receipt matches a sample in an unlinked chart. Identity verification is pending.',true],['Read the portal headline','No new result appears under the current surname.'],['Read the original panel','The first visit included a fasting glucose and HbA1c.']],
+  plans:[['Request identity reconciliation before using the unlinked result','You traced the sample without assuming that a matching name or receipt proves ownership.',true],['Copy the result across because the receipt matches','A matching receipt is a lead. The identity check is still open.'],[returns['sleep-01'].plans[1][0],'There is no evidence of a meal before collection in this version. Trace the record instead.']]
+ },
+ 'energy-02':{
+  opening:'This time I brought my own report. Two people called me with different results.',
+  consult:[['Ask to see the report','The name and date of birth match my chart.'],['Ask about the weather','I still need an extra layer indoors.'],['Reconstruct the calls','The first caller read the morning printout. The second mentioned a correction that afternoon.',true]],
+  exam:[['Review today’s skin findings','The examiner records dry skin.'],['Check the intake paperwork','The desk scanned the morning copy before the second call.',true],['Check appointment time','The patient arrived ten minutes early.']],
+  lab:[['Compare report versions','Both reports match this patient and specimen. The lab marked the morning version superseded.',true],['Match the record identifiers','Both documents have matching identifiers.'],['Read the reference range','Both printouts use the same reference ranges.']],
+  plans:[['Treat the two values as a change over time','Both versions describe the same specimen.'],[returns['energy-02'].plans[0][0],'Both reports belong to this patient. Check their version history.'],['Flag the correction and confirm the current report with the lab and supervisor','You distinguished a corrected report from a second measurement and kept the obsolete copy out of the handoff.',true]]
+ }
+};
+
+export function reviewHandoff(story:Visit,picks:Partial<Record<Station,number>>,index:number){
+ const wrong=(['consult','exam','lab'] as const).filter(s=>!story[s][picks[s]??-1]?.[2]);
+ const [,feedback,correct]=story.plans[index];
+ return {success:!!correct&&!wrong.length,recheck:correct?wrong:[],feedback:correct&&wrong.length?'':feedback};
+}
