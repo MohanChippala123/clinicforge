@@ -660,3 +660,9 @@
   .studio.is-live:has(.walk-clinic[data-windowed]) .heading-buttons {flex:none}
   .studio.is-live:has(.walk-clinic[data-windowed]) .encounter-heading h1 {font-size:18px}
 }
+
+.studio .forecast {display:grid;gap:9px;margin-top:10px}
+.studio .forecast select {display:block;width:100%;max-width:100%;min-height:42px;margin-top:6px;padding:7px;color:#163c34;background:white;border:1px solid #abc1ba;border-radius:6px;font-size:16px}
+.studio .forecast small {color:#46645a;line-height:1.4}
+.studio .test-comparison {margin:10px 0 16px;padding:12px;border-left:3px solid #397d6a;background:#eff6f2;color:#15392f;line-height:1.5;font-size:15px}
+.studio .test-comparison summary {cursor:pointer;text-decoration:underline}

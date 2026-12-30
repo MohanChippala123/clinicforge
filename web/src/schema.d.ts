@@ -309,6 +309,7 @@ export interface components {
             /** Actionid */
             actionId: string;
             /** Impressionid */
+            prediction?: string | null;
             impressionId?: string | null;
             /** Idempotencykey */
             idempotencyKey: string;
@@ -325,6 +326,7 @@ export interface components {
             label: string;
             /** Available */
             available: boolean;
+            predictions?: string[];
         };
         /** Brief */
         Brief: {

@@ -20,6 +20,32 @@ const uid = () => crypto.randomUUID();
 const eventText = (event: Event) => String(event.payload.text ?? event.payload.itemId ?? event.type.replaceAll('_', ' '));
 const time = (date: string) => new Date(date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const dateTime = (date: string) => new Date(date).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+function Forecast({choices,busy,request}:{choices:string[],busy:boolean,request:(value:string)=>void}) {
+  const [choice,choose]=useState('');
+  return <div className="forecast">
+    <label>What do you expect?
+      <select value={choice} disabled={busy} onChange={e=>choose(e.target.value)}>
+        <option value="">Predict a result</option>
+        {[...choices,'Not sure yet'].map(value=><option key={value}>{value}</option>)}
+      </select>
+    </label>
+    <small>Practice only · No points lost for changing your mind.</small>
+    <button type="button" className="secondary" disabled={busy || !choice} onClick={()=>request(choice)}>Request</button>
+  </div>;
+}
+
+function Comparison({result,review=false}:{result:Event,review?:boolean}) {
+  const data=result.payload.forecast as {expected:string;observed:string;explanation:string}|undefined;
+  if(!data)return null;
+  const unsure=data.expected==='Not sure yet';
+  return <div className="test-comparison">
+    <strong>{unsure?'Read the finding':data.expected===data.observed?'Prediction matched':'Revisit your prediction'}</strong>
+    {!unsure && <div>Expected · {data.expected}</div>}
+    <div>Observed · {data.observed}</div>
+    {review ? <details><summary>How does this fit the case?</summary>{data.explanation}</details> : <p>{data.explanation}</p>}
+  </div>;
+}
+
 async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   let response: Response;
   try { response = await fetch('/api' + path, { method, headers: { 'Content-Type': 'application/json', 'X-Clinicforge': '1' }, body: body === undefined ? undefined : JSON.stringify(body) }); }
@@ -248,10 +274,10 @@ function App() {
     });
     setSending(false);
   }
-  async function takeAction(action: Brief['actions'][number]) {
+  async function takeAction(action: Brief['actions'][number],prediction?:string) {
     if (!encounter) return;
     await perform(async () => setEncounter(await request<Encounter>(`/encounters/${encounter.id}/actions`, 'POST', {
-      type: action.kind, actionId: action.id,
+      type: action.kind, actionId: action.id, prediction,
       impressionId: action.kind==='test' && action.available && !firstTest && impression ? impression : undefined, idempotencyKey: uid(), expectedRevision: encounter.revision,
     })));
   }
@@ -387,7 +413,7 @@ function App() {
               <span>{testOrders.length} of {brief.actions.filter(a=>a.kind==='test' && a.available).length} available tests reviewed</span>
               {guided && <span>Which possibility does this result make less likely? Order another test if you still need evidence.</span>}
             </div>}
-            {(decision?.type==='decision_open' || (guided && pendingDecision)) && decisionPanel()}{brief.actions.filter(a => a.kind === (tab === 'Tests' ? 'test' : 'examination')).map(action => { const result = encounter.events.find(e => (e.type === action.kind + '_resulted' || e.type === action.kind + '_unavailable') && e.payload.itemId === action.id); return <article className="order-card" key={action.id}><h3>{action.label}</h3>{guided && !complete && <ActionHelp id={action.id} available={action.available}/>}{result ? <><span className={result.payload.status === 'unavailable' ? 'draft-tag' : 'teal-tag motion-result'}>{result.payload.status !== 'unavailable' && <SuccessCheck/>}{String(result.payload.status)}</span><p>{eventText(result)}</p>{coaching && alex && result.type==='test_resulted' && (action.id==='cbc'||action.id==='ferritin') && <p className="result-meaning"><strong>Reading this result</strong> · {action.id==='cbc'?'In this case, hemoglobin and average red cell size (MCV) are both low. Compare them with the iron storage test.':'This ferritin value points to low iron reserves. Which history detail could help explain that finding?'}</p>}<button className="quiet" onClick={() => jump(result.id)}>Find in timeline</button></> : <><p>{action.available ? 'Available · Authored result' : 'Unavailable · Not authored'}</p><button className="secondary" disabled={busy || complete} onClick={() => void takeAction(action)}>{action.available ? 'Request' : 'Record unavailable'}</button></>}</article>; })}</> : complete ? <><h3>Submission is saved.</h3>{encounter.events.filter(e => e.type === 'diagnosis_submitted' || e.type === 'plan_submitted').map(e => <div className="submitted-plan" key={e.id}><strong>{e.type === 'diagnosis_submitted' ? 'Working diagnosis & rationale' : 'Plan'}</strong>{e.type === 'diagnosis_submitted' && <p>{diagnoses.find(d => d.id === e.payload.itemId)?.label}</p>}<p>{eventText(e)}</p></div>)}<button className="primary" onClick={() => setShowReport(true)}>View debrief</button></> : <form className="assessment-form" onSubmit={e => void submit(e)}>{decisionPanel()}<details className="assessment-evidence motion-evidence"><summary><span className="motion-plus" aria-hidden="true"><i/></span>Evidence to use in your rationale</summary>
+            {(decision?.type==='decision_open' || (guided && pendingDecision)) && decisionPanel()}{brief.actions.filter(a => a.kind === (tab === 'Tests' ? 'test' : 'examination')).map(action => { const result = encounter.events.find(e => (e.type === action.kind + '_resulted' || e.type === action.kind + '_unavailable') && e.payload.itemId === action.id); return <article className="order-card" key={action.id}><h3>{action.label}</h3>{guided && !complete && <ActionHelp id={action.id} available={action.available}/>}{result ? <><span className={result.payload.status === 'unavailable' ? 'draft-tag' : 'teal-tag motion-result'}>{result.payload.status !== 'unavailable' && <SuccessCheck/>}{String(result.payload.status)}</span><p>{eventText(result)}</p><Comparison result={result}/>{!result.payload.forecast && coaching && alex && result.type==='test_resulted' && (action.id==='cbc'||action.id==='ferritin') && <p className="result-meaning"><strong>Reading this result</strong> · {action.id==='cbc'?'In this case, hemoglobin and average red cell size (MCV) are both low. Compare them with the iron storage test.':'This ferritin value points to low iron reserves. Which history detail could help explain that finding?'}</p>}<button className="quiet" onClick={() => jump(result.id)}>Find in timeline</button></> : action.predictions?.length && !complete ? <Forecast choices={action.predictions} busy={busy} request={value=>void takeAction(action,value)}/> : <><p>{action.available ? 'Available · Authored result' : 'Unavailable · Not authored'}</p><button className="secondary" disabled={busy || complete} onClick={() => void takeAction(action)}>{action.available ? 'Request' : 'Record unavailable'}</button></>}</article>; })}</> : complete ? <><h3>Submission is saved.</h3>{encounter.events.filter(e => e.type === 'diagnosis_submitted' || e.type === 'plan_submitted').map(e => <div className="submitted-plan" key={e.id}><strong>{e.type === 'diagnosis_submitted' ? 'Working diagnosis & rationale' : 'Plan'}</strong>{e.type === 'diagnosis_submitted' && <p>{diagnoses.find(d => d.id === e.payload.itemId)?.label}</p>}<p>{eventText(e)}</p></div>)}<button className="primary" onClick={() => setShowReport(true)}>View debrief</button></> : <form className="assessment-form" onSubmit={e => void submit(e)}>{decisionPanel()}<details className="assessment-evidence motion-evidence"><summary><span className="motion-plus" aria-hidden="true"><i/></span>Evidence to use in your rationale</summary>
              <p>{patientReplies.length} patient {patientReplies.length === 1 ? 'response' : 'responses'} recorded.</p>
              {patientReplies.length>0 && <button type="button" className="quiet" onClick={()=>setTool('chart')}>Read interview notes in the chart</button>}
              <Findings events={findings} brief={brief} onSource={jump}/>
@@ -543,6 +569,7 @@ function App() {
             <h3>Recorded exam and test findings</h3>
             <Findings events={findings} brief={brief} onSource={jump}/>
             <h3>Your testing decisions</h3>
+            {testOrders.filter(r=>r.payload.forecast).map(r=><div key={r.id}><strong>{brief.actions.find(a=>a.id===r.payload.itemId)?.label}</strong><Comparison result={r} review/></div>)}
             {firstImpression && <p>{eventText(firstImpression)}. {firstImpression.payload.itemId===submittedDiagnosis.payload.itemId
               ? 'You kept your initial assessment. Which result made the strongest case for it?'
               : 'You changed your assessment. Which finding changed your mind?'}</p>}

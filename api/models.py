@@ -11,6 +11,7 @@ class Chat(StrictModel):
 class Action(StrictModel):
  type: Literal['test','examination','decision']
  actionId: str
+ prediction: str|None=None
  impressionId: str|None=None
  idempotencyKey: str=Field(min_length=1,max_length=100)
  expectedRevision: int
@@ -73,6 +74,7 @@ class ActionOption(BaseModel):
  kind: str
  label: str
  available: bool
+ predictions: list[str]=Field(default_factory=list)
 class Option(BaseModel):
  id: str
  label: str

@@ -143,9 +143,10 @@ def capabilities():
 def cases():return [card(item) for item in CASES.values()]
 @app.get('/cases/{case_id}/brief',response_model=Brief)
 def brief(case_id:str):
+ from .predictions import OPTIONS
  CASE=CASES.get(case_id)
  if not CASE:raise HTTPException(404,'Case not found.')
- return {**card(CASE),'opening':CASE['opening'],'actions':[{k:a[k] for k in ('id','kind','label')}|{'available':a['result'] is not None} for a in CASE['actions']],'diagnoses':CASE['diagnoses'],**gameplay.public_options(CASE),'medicationChoices':CASE['medicationChoices']}
+ return {**card(CASE),'opening':CASE['opening'],'actions':[{k:a[k] for k in ('id','kind','label')}|{'available':a['result'] is not None,'predictions':OPTIONS.get(a['id'],[]) if a['kind']=='test' and a['result'] else []} for a in CASE['actions']],'diagnoses':CASE['diagnoses'],**gameplay.public_options(CASE),'medicationChoices':CASE['medicationChoices']}
 @app.get('/encounters',response_model=list[EncounterState])
 def history(request:Request):
  with connect() as db:
@@ -203,6 +204,8 @@ def action(eid:str,body:Action,request:Request):
   active(e)
   if body.expectedRevision!=e['revision']:raise HTTPException(409,'Encounter changed. Refresh and retry.')
   CASE=CASES[e['caseId']]
+  from .predictions import compare
+  if body.prediction is not None and body.type!='test':raise HTTPException(422,'Only tests accept predictions.')
   if body.type=='decision':
    branches.choose(e,body.actionId,event)
    e['revision']+=1
@@ -211,6 +214,7 @@ def action(eid:str,body:Action,request:Request):
   a=next((a for a in CASE['actions'] if a['id']==body.actionId and a['kind']==body.type),None)
   if not a:raise HTTPException(422,'Unknown authored action.')
   if any(v['type']==body.type+'_requested' and v['payload'].get('itemId')==a['id'] for v in e['events']):return e
+  forecast=compare(e['caseId'],a['id'],body.prediction)
   if body.impressionId is not None:
    impression=next((d for d in CASE['diagnoses'] if d['id']==body.impressionId),None)
    if e['mode']=='challenge' and body.impressionId=='alternative':
@@ -219,7 +223,7 @@ def action(eid:str,body:Action,request:Request):
     raise HTTPException(422,'Record a first impression with the first available test only.')
    event(e,'first_impression','learner',{'itemId':impression['id'],'text':'Before testing: '+impression['label']})
   req=event(e,body.type+'_requested','learner',{'itemId':a['id'],'text':a['label']})
-  event(e,body.type+'_resulted' if a['result'] else body.type+'_unavailable','system',{'itemId':a['id'],'text':a['result'] or 'Unavailable: this result is not authored.','status':'resulted' if a['result'] else 'unavailable'},[req['id']])
+  event(e,body.type+'_resulted' if a['result'] else body.type+'_unavailable','system',{'itemId':a['id'],'text':a['result'] or 'Unavailable: this result is not authored.','status':'resulted' if a['result'] else 'unavailable',**forecast},[req['id']])
   gameplay.patient_update(e,event)
   e['revision']+=1;record(db,e,'action:'+body.idempotencyKey);return e
 @app.post('/encounters/{eid}/submit',response_model=EncounterState)

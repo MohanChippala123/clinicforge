@@ -695,3 +695,25 @@ def test_callback_cannot_be_skipped_or_replayed(client):
     e=act(client,e,answer['id'],kind='decision').json()
     assert 'revised' in e['events'][-1]['payload']['text']
     assert client.post(submit_url,json=submission(e)).status_code==200
+
+@pytest.mark.parametrize('case_id',['fatigue-01','breathing-01','sleep-01','energy-02'])
+def test_lab_predictions(client,case_id):
+    from api.predictions import READINGS
+    e=client.post('/encounters',json={'caseId':case_id}).json()
+    url='/encounters/'+e['id']
+    brief=client.get('/cases/'+case_id+'/brief').json()
+    actions=[a for a in brief['actions'] if a['kind']=='test' and a['available']]
+    assert {a['id'] for a in actions}==set(READINGS[case_id])
+    for i,a in enumerate(actions):
+        index,explanation=READINGS[case_id][a['id']]
+        assert explanation not in str(brief)
+        observed=a['predictions'][index]
+        guess=[observed,a['predictions'][(index+1)%3],'Not sure yet'][i]
+        body=dict(type='test',actionId=a['id'],expectedRevision=e['revision'],idempotencyKey=str(uuid.uuid4()))
+        assert client.post(url+'/actions',json={**body,'prediction':'fake'}).status_code==422
+        e=client.post(url+'/actions',json={**body,'prediction':guess}).json()
+        result=next(v for v in reversed(e['events']) if v['type']=='test_resulted')
+        assert result['payload']['forecast']==dict(expected=guess,observed=observed,explanation=explanation)
+        repeated=client.post(url+'/actions',json={**body,'expectedRevision':e['revision'],'prediction':observed,'idempotencyKey':str(uuid.uuid4())})
+        assert repeated.json()==e
+    assert client.get(url).json()==e
