@@ -1,3 +1,4 @@
+import {ShiftDesk} from './ShiftDesk';
 import {ReturnVisit} from './ReturnVisit';
 import {courseState,lessons,lessonGoals,courseGaps} from './course';
 import {VisitGuide,ActionHelp} from './VisitGuide';
@@ -490,6 +491,7 @@ function App() {
             </form>}
           </section> : view === 'library' ? <>
           <div className="course-bar">
+            <ShiftDesk/>
             <div><h2>{course?'Clinical reasoning':'Free practice'}</h2>
               {course && <span>{unlocked===records.length?'Course complete':unlocked+' of '+records.length+' lessons complete'}</span>}</div>
             <button className="secondary" disabled={busy} onClick={()=>{if(course){selectCase(lesson.id);setLevel('practice');setCourse(false)}else showCourse()}}>{course?'Free practice':'Back to course'}</button>

@@ -1,0 +1,21 @@
+.studio .course-bar{flex-wrap:wrap}
+.studio .shift-desk{margin:auto;padding:0;border:0;border-radius:12px;width:min(900px,96vw);max-width:96vw;max-height:94dvh;color:#16392f;background:#fbfbf7;text-align:left;overscroll-behavior:contain}
+.shift-desk::backdrop{background:#071e1acc}
+.studio .shift-desk header{position:sticky;top:0;background:#103e36;color:white;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 22px;z-index:1}
+.studio .shift-desk header :is(h2,button,small){color:white;margin:0}
+.studio .shift-desk header strong{font:600 21px monospace}
+.studio .shift-body{padding:clamp(14px,3vw,26px);line-height:1.45}
+.studio .shift-body p{margin:5px 0 12px}
+.studio .shift-grid{display:grid;grid-template-columns:228px 1fr;gap:22px;margin:18px 0}
+.studio .shift-grid button{display:block;text-align:left;white-space:normal;height:auto;width:100%;padding:12px;margin:8px 0;line-height:1.4;min-height:44px}
+.studio .shift-list button{display:flex;align-items:center;gap:10px;border:1px solid #c2d1c8;background:white;border-radius:7px;color:#18382f}
+.studio .shift-list button[aria-pressed=true]{border-color:#186450;background:#e3f1ea;box-shadow:inset 3px 0 #186450}
+.studio .shift-list span,.studio .shift-list small{display:block;color:inherit}
+.shift-list i{flex:none;width:38px;height:42px;border-radius:6px;background:url('./assets/clinic-briefing.webp') 52% 30%/175% no-repeat}
+.shift-list [data-person="1"] i{background:url('./assets/jordan.webp') center 20%/cover}
+.shift-list [data-person="2"] i{background:url('./assets/sam.webp') center 20%/cover}
+.shift-list [data-person="3"] i{background:url('./assets/dev.webp') center 20%/cover}
+.studio .shift-desk article{border-top:1px solid #cad8d0;padding:12px 0;margin-top:10px}
+.studio .shift-desk [role=status]{background:#e4f0e9;padding:10px;color:#164238}
+@media(max-width:650px){.studio .shift-grid{display:block}.studio .shift-list{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:14px}.studio .shift-list button{margin:0;padding:7px;font-size:13px}.shift-list i{display:none}.studio .shift-desk header{padding:10px}.studio .shift-desk header h2{font-size:18px}.studio .shift-desk header small{display:none}}
+.studio .shift-desk header .shift-alert{display:block;font:600 11px/1.4 system-ui;color:#ffdf9d}
