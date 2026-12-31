@@ -310,6 +310,7 @@ export interface components {
             actionId: string;
             /** Impressionid */
             prediction?: string | null;
+            traceReview?: { keptCough: boolean; coachingRetries: number; comparisonRetries: number } | null;
             impressionId?: string | null;
             /** Idempotencykey */
             idempotencyKey: string;

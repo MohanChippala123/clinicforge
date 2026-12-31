@@ -8,7 +8,12 @@ class CreateEncounter(StrictModel):
 class Chat(StrictModel):
  message: str=Field(min_length=1,max_length=2000)
  clientMessageId: str=Field(min_length=1,max_length=100)
+class TraceReview(StrictModel):
+ keptCough: bool
+ coachingRetries: int=Field(ge=0)
+ comparisonRetries: int=Field(ge=0)
 class Action(StrictModel):
+ traceReview: TraceReview|None=None
  type: Literal['test','examination','decision']
  actionId: str
  prediction: str|None=None

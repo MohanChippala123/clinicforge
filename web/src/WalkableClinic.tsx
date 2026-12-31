@@ -47,8 +47,9 @@ const stations = [
 const operatingRange = 2.85;
 
 
-export default function WalkableClinic({ encounterId, returnVisit=false, patient, onTask, onBack, onChart, chartOpen, toolOpen, guided, progress, children }: {
+export default function WalkableClinic({ encounterId, asPatient=false, returnVisit=false, patient, onTask, onBack, onChart, chartOpen, toolOpen, guided, progress, children }: {
   encounterId: string;
+  asPatient?:boolean;
   returnVisit?:boolean;
   patient: string;
   onTask: (room: RoomId) => void;
@@ -136,6 +137,7 @@ export default function WalkableClinic({ encounterId, returnVisit=false, patient
   }
 
   activate.current = room => {
+    if(asPatient)return;
     activeRoom.current = room;
     setActiveMonitor(clinicRooms.find(item => item.id === room));
     onTask(room);
@@ -231,7 +233,8 @@ export default function WalkableClinic({ encounterId, returnVisit=false, patient
     const camera=new T.PerspectiveCamera(64,1,.07,55);
     const terminalCamera = new T.PerspectiveCamera(51,1,.035,15);
     camera.rotation.order='YXZ';
-    camera.position.set(0,1.62,7);
+    if(asPatient)camera.position.set(-5.9,1.24,2.5);
+    else camera.position.set(0,1.62,7);
     const ambient = new T.HemisphereLight(0xf3f8ff,0xb4a494,1.55);
     scene.add(ambient);
     const light=new T.DirectionalLight(0xfff1d8,2.1);
@@ -958,7 +961,7 @@ export default function WalkableClinic({ encounterId, returnVisit=false, patient
     // The clinic contains Alex. Load just the selected replacement alongside it.
     const loader=new GLTFLoader();
     const shading=loadPatientShading(patient);
-    const selected=patientModels[patient] ? loader.loadAsync(patientAsset).catch(error=>{
+    const selected=!asPatient && patientModels[patient] ? loader.loadAsync(patientAsset).catch(error=>{
       console.warn('Patient unavailable',error);
       return null;
     }) : Promise.resolve(null);
@@ -1086,6 +1089,11 @@ export default function WalkableClinic({ encounterId, returnVisit=false, patient
           return true;
         });
       }
+      if(asPatient){
+        const rig=replacement?.scene ?? authored.getObjectByName('Armature');
+        if(rig)rig.visible=false;
+        authored.traverse(obj=>{if(obj instanceof T.SkinnedMesh)obj.visible=false});
+      }
       scene.add(authored);
       plant=consultationPlant(authored);
       plant.visible=false;
@@ -1130,7 +1138,9 @@ export default function WalkableClinic({ encounterId, returnVisit=false, patient
     const patientView = new T.Frustum();
     const patientProjection = new T.Matrix4();
     let patientInView = true;
-    let yaw=0,pitch=0,last=0;
+    let yaw=asPatient?-1.70:0,pitch=0,last=0;
+    let seatedView=asPatient;
+    const exitToCorridor=()=>onTask('consult');
     let currentLocation: RoomId | 'corridor' = 'corridor';
     let drag: {id:number;x:number;y:number;travel:number} | undefined;
     const ray = new T.Raycaster();
@@ -1302,6 +1312,11 @@ export default function WalkableClinic({ encounterId, returnVisit=false, patient
       const dz=(-Math.cos(yaw)*forward-Math.sin(yaw)*right)*speed;
       const p=camera.position;
       if (dx || dz) {
+        if(seatedView){
+          seatedView=false;
+          p.set(-4.39,1.62,3.1);
+          canvas.focus({preventScroll:true});
+        }
         // Keep collision steps short even when the browser drops frames.
         const steps = Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dz))/.08));
         const stepX = dx/steps;
@@ -1322,6 +1337,7 @@ export default function WalkableClinic({ encounterId, returnVisit=false, patient
       const region = Math.abs(p.x) > 1.85
         ? stations.find(item => Math.sign(item.x) === Math.sign(p.x) && Math.sign(item.z) === Math.sign(p.z))?.id ?? 'corridor'
         : 'corridor';
+      if(asPatient && !seatedView && Math.abs(p.x)<1.28){exitToCorridor();return}
       if(region !== currentLocation){ currentLocation=region;setLocation(region); }
       // Route through the corridor and the correct doorway before aiming at a station.
       const arrow=routeArrow.current;
@@ -1345,11 +1361,11 @@ export default function WalkableClinic({ encounterId, returnVisit=false, patient
       const station=stations.find(s=>s.id===region && Math.hypot(s.x-p.x,s.z-p.z)<operatingRange-.13);
       const byPatient=region==='consult' && Math.hypot(p.x+5.99,p.z-2.50)<operatingRange;
       const byCouch=region==='exam' && couch.distanceToPoint(p)<operatingRange;
-      const next=clinicRooms.find(r=>r.id===(byPatient?'consult':byCouch?'exam':station?.id));
+      const next=asPatient?undefined:clinicRooms.find(r=>r.id===(byPatient?'consult':byCouch?'exam':station?.id));
       if(next!==nearby.current){nearby.current=next;setTarget(next);}
       if (pitch!==previousPitch) { previousPitch=pitch; needsDraw=true; }
       const idleFrame = retained && detailedLight.value && !needsDraw && !previousMonitor && drewFirstFrame;
-      const animatePatient = !wasToolOpen.current && region === 'consult';
+      const animatePatient = !asPatient && !wasToolOpen.current && region === 'consult';
       if (patientMixer && animatePatient) {
         if (!still) {
           patientMixer.update(dt);
@@ -1459,9 +1475,10 @@ export default function WalkableClinic({ encounterId, returnVisit=false, patient
         if (!drewFirstFrame) {
           drewFirstFrame = true;
           setSceneReady(true);
+          if(asPatient)canvas.focus({preventScroll:true});
           const tipKey='preclinic.graphics-tip.v1';
           try {
-            if(!sessionStorage.getItem(tipKey)){
+            if(!asPatient&&!sessionStorage.getItem(tipKey)){
               setGraphicsTip('Choose Graphics in Settings. Low runs faster. High adds detail.');
               sessionStorage.setItem(tipKey,'seen');
             }
@@ -1486,7 +1503,7 @@ export default function WalkableClinic({ encounterId, returnVisit=false, patient
       reflectionProbe?.dispose();
       textures.forEach(texture=>texture.dispose());renderer.dispose();renderer.forceContextLoss();canvas.remove();
     };
-  },[patient,failed]);
+  },[patient,failed,asPatient]);
 
   const hold=(key:string)=>({
     onPointerDown:(event:React.PointerEvent<HTMLButtonElement>)=>{event.currentTarget.setPointerCapture(event.pointerId);keys.current.add(key);},
@@ -1536,8 +1553,8 @@ export default function WalkableClinic({ encounterId, returnVisit=false, patient
         <span className="sr-only">{fullScreen || expanded ? 'Exit fullscreen' : 'Fullscreen'}</span>
       </button>}</div>
     </header>
-    {!compact && checklist}
-    {!toolOpen && <details className="clinic-guide" onKeyDown={e=>{
+    {!asPatient && !compact && checklist}
+    {!asPatient && !toolOpen && <details className="clinic-guide" onKeyDown={e=>{
       if(e.key==='Escape' && e.currentTarget.open){
         e.stopPropagation();
         e.currentTarget.open=false;
@@ -1548,13 +1565,13 @@ export default function WalkableClinic({ encounterId, returnVisit=false, patient
       {compact ? <div className="window-guide-body">{guideBody}</div> : guideBody}
     </details>}
     <div className={'simulation-stage'+(toolOpen?' has-tool':'')+(failed?' is-fallback':'')}>
-    {!toolOpen && <CaseNotes id={encounterId} patient={patient} restore={focusGame}/>}
-    {failed ? <div className="simulation-fallback"><p role="status">The 3D view is unavailable on this device.</p>
+    {!asPatient && !toolOpen && <CaseNotes id={encounterId} patient={patient} restore={focusGame}/>}
+    {failed && asPatient ? <div className="simulation-fallback"><p>You leave the consultation room. Continue to read your message.</p></div> : failed ? <div className="simulation-fallback"><p role="status">The 3D view is unavailable on this device.</p>
       {clinicRooms.map(room=><button className="walk-fullscreen" key={room.id} onClick={()=>activate.current(room.id)}>{room.name}</button>)}
     </div> : <>
       <div className="walk-screen" inert={toolOpen}><div className="walk-viewport" ref={viewport}/><div style={{display:prefs.reticle?undefined:"none"}} className="walk-reticle" aria-hidden="true">+</div>
         <div ref={statsPanel} className="clinic-stats" hidden={!prefs.stats || toolOpen} aria-label="Rendering statistics"/>
-        <ClinicMap hidden={!prefs.map} location={location} goal={destination} marker={playerMarker}
+        <ClinicMap hidden={asPatient||!prefs.map} location={location} goal={destination} marker={playerMarker}
           line={mapRoute} ready={sceneReady} jump={room=>travel.current?.(room)}/>
         {prefs.stick && !toolOpen && <div className="walk-stick" aria-hidden="true"
           onPointerDown={startStick} onPointerMove={moveStick} onPointerUp={releaseStick}
@@ -1563,7 +1580,7 @@ export default function WalkableClinic({ encounterId, returnVisit=false, patient
             <path d="m44 14 6-6 6 6M44 86l6 6 6-6M14 44l-6 6 6 6M86 44l6 6-6 6"/>
           </svg><div ref={thumb}/>
         </div>}
-        <div className="walk-prompt" data-action={sceneReady && !!target && (!destination || destination===location) || undefined} aria-live="polite">{!sceneReady ? 'Loading the clinic…' : guided && destination && (location!==destination || !target) ? <>
+        <div className="walk-prompt" data-action={sceneReady && !!target && (!destination || destination===location) || undefined} aria-live="polite">{!sceneReady ? 'Loading the clinic…' : asPatient ? 'Walk through the doorway to read your message.' : guided && destination && (location!==destination || !target) ? <>
           <span key="route-arrow" className="route-arrow" ref={routeArrow} aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></span>
           <span>{location==='corridor'?roomHint:location!==destination?'Via corridor · '+roomHint:location==='consult'?'Approach the patient or desk':location==='exam'?'Approach the exam couch or desk':'Approach the computer'}</span>
         </> : target ? <><span className="walk-keyboard-hint">{target.id==='consult' ? 'Select '+patient.split(' ')[0]+' or press E to interview' : 'Press E to open '+target.name}</span><span className="walk-touch-hint">{target.id==='consult' ? 'Tap '+patient.split(' ')[0]+' to interview' : target.id==='exam' ? 'Tap Examine' : 'Tap Use monitor'}</span></> : guided && progress.plan ? 'Return to Care Planning to review and submit your draft.' : 'Approach a monitor in any room.'}</div>
@@ -1603,7 +1620,7 @@ export default function WalkableClinic({ encounterId, returnVisit=false, patient
           <button type="button" aria-label="Turn left" {...hold('arrowleft')}>↶</button>
           <button type="button" aria-label="Turn right" {...hold('arrowright')}>↷</button>
         </div>
-        {target && <button type="button" className="primary" aria-label={target.id==='consult'?'Interview':target.id==='exam'?'Examine':'Use monitor'} aria-keyshortcuts="E" onClick={()=>activate.current(target.id)}>{target?.id==='consult'?'Interview':target.id==='exam'?'Examine':'Use monitor'}</button>}
+        {!asPatient && target && <button type="button" className="primary" aria-label={target.id==='consult'?'Interview':target.id==='exam'?'Examine':'Use monitor'} aria-keyshortcuts="E" onClick={()=>activate.current(target.id)}>{target?.id==='consult'?'Interview':target.id==='exam'?'Examine':'Use monitor'}</button>}
       </div>}
   </section>;
 }

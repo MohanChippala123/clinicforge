@@ -204,6 +204,8 @@ def action(eid:str,body:Action,request:Request):
   active(e)
   if body.expectedRevision!=e['revision']:raise HTTPException(409,'Encounter changed. Refresh and retry.')
   CASE=CASES[e['caseId']]
+  if body.traceReview is not None and (body.type!='test' or body.actionId!='spirometry' or e['caseId']!='breathing-01'):
+   raise HTTPException(422,'Trace review belongs to Jordan’s spirometry only.')
   from .predictions import compare
   if body.prediction is not None and body.type!='test':raise HTTPException(422,'Only tests accept predictions.')
   if body.type=='decision':
@@ -215,6 +217,7 @@ def action(eid:str,body:Action,request:Request):
   if not a:raise HTTPException(422,'Unknown authored action.')
   if any(v['type']==body.type+'_requested' and v['payload'].get('itemId')==a['id'] for v in e['events']):return e
   forecast=compare(e['caseId'],a['id'],body.prediction)
+  if body.traceReview is not None:forecast['traceReview']=body.traceReview.model_dump()
   if body.impressionId is not None:
    impression=next((d for d in CASE['diagnoses'] if d['id']==body.impressionId),None)
    if e['mode']=='challenge' and body.impressionId=='alternative':

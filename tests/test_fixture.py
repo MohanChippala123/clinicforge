@@ -717,3 +717,18 @@ def test_lab_predictions(client,case_id):
         repeated=client.post(url+'/actions',json={**body,'expectedRevision':e['revision'],'prediction':observed,'idempotencyKey':str(uuid.uuid4())})
         assert repeated.json()==e
     assert client.get(url).json()==e
+
+def test_trace_review_saved_only_with_jordan_spirometry(client):
+    e=client.post('/encounters',json={'caseId':'breathing-01'}).json()
+    url='/encounters/'+e['id']
+    review=dict(keptCough=True,coachingRetries=1,comparisonRetries=2)
+    body=dict(type='test',actionId='spirometry',prediction='Airflow improves',traceReview=review,
+              expectedRevision=e['revision'],idempotencyKey=str(uuid.uuid4()))
+    assert client.post(url+'/actions',json={**body,'actionId':'cbc'}).status_code==422
+    assert client.post(url+'/actions',json={**body,'traceReview':{**review,'comparisonRetries':-1}}).status_code==422
+    result=client.post(url+'/actions',json=body)
+    assert result.status_code==200,result.text
+    saved=client.get(url).json()
+    tests=[v for v in saved['events'] if v['type']=='test_resulted']
+    assert len(tests)==1 and tests[0]['payload']['traceReview']==review
+    assert tests[0]['payload']['forecast']['expected']=='Airflow improves'

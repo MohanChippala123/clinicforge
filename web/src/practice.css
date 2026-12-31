@@ -1,0 +1,30 @@
+.studio :is(.breath-lab,.breath-review){border-block:1px solid #bfd3ca;padding:14px 0;margin-block:12px;line-height:1.45}
+.studio :is(.breath-lab,.breath-review) svg{display:block;width:100%;max-width:460px;background:#f3f8f5}
+.studio .breath-lab button,.studio .patient-story button{display:block;margin:8px 0;width:100%;min-height:44px;height:auto;text-align:left;white-space:normal;border:1px solid #91afa2;background:#fff;color:#153831;padding:10px 12px;font:600 16px/1.35 var(--reading);cursor:pointer}
+.studio .breath-lab button:hover,.studio .patient-story button:hover{background:#e6f1ec}
+.studio .breath-review summary{cursor:pointer;font-weight:600}
+@media(prefers-reduced-motion:no-preference){.trace-sweep{stroke-dasharray:1;animation:record-breath 2s linear both}}
+@keyframes record-breath{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+.studio .patient-view{margin:0 0 16px}
+.studio .patient-story{max-width:560px;margin:5vh auto;padding:16px 24px 36px;line-height:1.55}
+.studio .patient-story article{background:#e1efe9;padding:18px;margin:24px 0;border-radius:4px}
+.studio .patient-story blockquote{margin:12px 0;font:500 23px/1.35 var(--display)}
+.studio .patient-story h2{font:500 32px/1.15 var(--display)}
+.studio .patient-story small{font-weight:650;color:#245e50}
+.studio .patient-view .skip-walk{position:absolute;z-index:6;right:14px;top:86px;min-height:44px}
+.studio .patient-view .walk-clinic .walk-prompt{display:block;max-width:70%;background:#103b33;color:white}
+.studio .patient-view .walk-clinic .walk-header{pointer-events:none}
+.studio .patient-view .walk-clinic .walk-header-actions{visibility:hidden}
+.studio .patient-view .walk-clinic .walk-controls{visibility:visible}
+.studio .patient-view .return-dialog .walk-clinic[data-windowed] {
+ position:relative;display:flex;flex-direction:column;min-height:0;height:calc(100dvh - 66px);overflow:hidden;
+}
+.studio .patient-view .walk-clinic[data-windowed] .walk-header{display:none}
+.studio .patient-view .walk-clinic[data-windowed] .simulation-stage{flex:1;min-height:0;height:auto}
+.studio .patient-view .walk-clinic[data-windowed] :is(.walk-screen,.walk-viewport){height:100%;min-height:0;max-height:none}
+.studio .patient-view .walk-clinic[data-windowed] .walk-controls{flex:none}
+.studio .patient-view .return-top{min-height:60px}
+.studio .patient-view .return-top button{flex:none}
+@media(max-width:760px){
+ .studio .patient-view .walk-clinic[data-windowed] .walk-prompt{left:12px;top:86px;bottom:auto;max-width:calc(100% - 24px);transform:none}
+}
