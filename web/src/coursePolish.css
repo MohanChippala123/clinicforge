@@ -1,0 +1,120 @@
+/* The course reads like a clinical casebook. Its index and the current
+   briefing share a baseline, with the patient at the center of the spread. */
+.studio .course-edition {
+  --rule:1px solid var(--line);
+  font-variant-numeric:tabular-nums;
+}
+.studio .course-edition .course-bar {
+  justify-content:flex-end;
+  gap:8px;
+  border-bottom:var(--rule);
+  margin:0 0 clamp(22px,3vw,40px);
+  padding:0 0 17px;
+}
+.studio .course-edition .course-bar>div {
+  margin-right:auto;
+  align-items:baseline;
+  gap:18px;
+}
+.studio .course-edition .course-bar h2 {font-size:clamp(26px,2.7vw,36px);letter-spacing:-.035em}
+.studio .course-edition .course-bar>button {
+  padding:9px 16px;min-height:44px;font-size:15px;line-height:1.2;color:var(--teal);
+  background:none;border:1px solid var(--line);border-radius:4px;box-shadow:none;
+}
+.studio .course-edition .course-bar>button:hover {background:#e8eee8;border-color:var(--teal)}
+.studio .course-edition .course-bar>button:last-child {border-color:transparent;text-decoration:underline;text-underline-offset:5px}
+.course-spread {display:grid;grid-template-columns:minmax(202px,21%) minmax(0,1fr);gap:clamp(24px,3.4vw,48px)}
+.studio .course-index h3 {
+  margin:0;padding:0 0 13px;border-bottom:1px solid #82968e;
+  line-height:1.4; font-family:inherit;font-size:13px;font-weight:600;
+  text-transform:uppercase;letter-spacing:.11em;color:var(--muted);
+}
+.studio .course-index :is(.course-path,.case-roster) {display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:0}
+.studio .course-index :is(.course-path,.case-roster) button {
+  align-items:start;align-content:center;justify-content:start;min-height:82px;
+  width:100%;background:none;border:0;border-radius:0;border-bottom:var(--rule);
+  color:var(--ink);gap:10px;padding:13px 6px;box-shadow:none;
+}
+.studio .course-index .case-roster button {gap:3px;padding-left:14px}
+.studio .course-index button .lesson-number {
+  height:auto;width:auto;display:block;border:none;background:none;
+  font:inherit;font-size:13px;letter-spacing:.02em;line-height:1.55;
+}
+.studio .course-index button strong {font-size:16px;font-weight:600;line-height:1.32;letter-spacing:-.015em}
+.studio .course-index button small {margin:4px 0 0;font-size:13px;line-height:1.4;font-weight:400;opacity:1}
+.studio .course-index button:disabled {color:#61706a;opacity:1}
+.studio .course-index button:disabled strong {font-weight:450}
+.studio .course-index button:is([aria-current=step],[aria-pressed=true]) {
+  color:#114d40;box-shadow:inset 3px 0 currentColor;padding-left:13px;background:#e9efe9;
+}
+.studio .course-index button:enabled:hover {background:#e9efe9}
+.studio .course-index button:focus-visible {outline:2px solid var(--teal);outline-offset:2px;position:relative;z-index:1}
+.studio .course-edition .case-launch {
+  display:grid;grid-template-columns:minmax(0,43%) minmax(0,1fr);gap:clamp(26px,3.45vw,52px);
+  align-items:start;border:0;border-radius:0;box-shadow:none;
+}
+.studio .course-edition .patient-plate {border-radius:3px;min-height:0;height:clamp(405px,37vw,494px)}
+.studio .course-edition .patient-plate figcaption {padding:75px 23px 24px;gap:5px;font-size:15px}
+.studio .course-edition .patient-plate strong {font-size:clamp(26px,2.4vw,34px)}
+.studio .course-edition .case-launch-copy {align-self:start;max-width:none;min-width:0;padding:0}
+.studio .course-edition .case-launch .case-kicker {
+  margin:0 0 20px;padding:0 0 13px;border-bottom:1px solid #82968e;
+  color:var(--teal);font-family:inherit;font-size:14px;line-height:1.35;letter-spacing:0
+}
+.studio .course-edition .case-launch .case-kicker span {white-space:nowrap}
+.studio .course-edition .case-launch h1 {
+  margin:0;max-width:100%;font-size:clamp(40px,4vw,61px);line-height:1.03;letter-spacing:-.045em;
+  text-wrap:balance;
+}
+.studio .course-edition .case-launch blockquote {
+  max-width:35ch;margin:14px 0 12px;font:400 clamp(19px,1.55vw,23px)/1.36 var(--display);
+  letter-spacing:-.012em;color:#394e47
+}
+.studio .course-edition .arrival-vitals {margin:0 0 12px}
+.studio .course-edition .arrival-vitals summary {color:var(--teal);font-size:14px;line-height:1.45;padding-block:8px}
+.studio .course-edition .lesson-brief {margin:0 0 20px;padding:15px 0 0;border:0;border-top:var(--rule)}
+.studio .course-edition .lesson-brief strong {font-size:15px}
+.studio .course-edition .lesson-brief p {font-size:15px;line-height:1.52;margin:5px 0 8px}
+.studio .course-edition .lesson-brief small {display:block;font-size:14px;line-height:1.4}
+.studio .course-edition .case-launch-actions {gap:10px;box-shadow:none}
+.studio .course-edition .case-launch-actions .primary {min-height:48px;padding-inline:18px;font-size:16px}
+.studio .course-edition .case-launch-actions .motion-favorite {width:48px;height:48px;color:var(--teal)}
+.studio .course-edition .case-objectives {background:none;grid-template-columns:21% minmax(0,1fr);gap:clamp(24px,3.4vw,48px);padding-top:18px}
+.studio .course-edition .case-objectives-heading {align-self:start}
+.studio .course-edition .case-objectives-heading p {font-size:13px}
+.studio .course-edition .case-objectives li {align-items:start;font-size:15px;line-height:1.45;padding:10px 16px}
+.studio .course-edition .case-objectives li:first-child {border-left:none;padding-left:0}
+.studio .course-edition .case-objectives li::before {display:none}
+@media(max-width:1000px){
+  .course-spread {display:flex;flex-direction:column;gap:22px}
+  .studio .course-index h3 {display:none}
+  .studio .course-index :is(.course-path,.case-roster) {grid-template-columns:repeat(4,minmax(0,1fr))}
+  .studio .course-index :is(.course-path,.case-roster) button {padding:8px 10px;gap:4px;min-height:66px}
+  .studio .course-index button strong {font-size:15px}
+  .studio .course-index button .lesson-number {display:none}
+  .studio .course-edition .course-bar {margin-bottom:14px}
+  .studio .course-edition .practice-mode label {font-size:15px}
+  .studio .course-edition .case-objectives {grid-template-columns:1fr;gap:6px}
+}
+@media(max-width:760px){
+  .studio .course-edition .course-bar {justify-content:start;gap:5px;padding:0 0 8px;margin-bottom:8px}
+  .studio .course-edition .course-bar>div {flex-basis:100%;display:flex;flex-wrap:wrap;gap:4px 12px}
+  .studio .course-edition .course-bar>div span {font-size:13px}
+  .studio .course-edition .course-bar>button {padding:7px 10px;font-size:14px}
+  .studio .course-index :is(.course-path,.case-roster) {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .studio .course-index :is(.course-path,.case-roster) button {min-height:55px;padding:7px 9px;gap:0}
+  .studio .course-index button strong {font-size:14px}
+  .studio .course-index button small {font-size:12px;margin-top:2px}
+  .course-spread {gap:16px}
+  .studio .course-edition .case-launch {grid-template-columns:minmax(0,1fr);gap:14px}
+  .studio .course-edition .patient-plate {height:clamp(160px,42vw,260px)}
+  .studio .course-edition .patient-plate figcaption {padding:44px 15px 13px;gap:3px;font-size:14px}
+  .studio .course-edition .patient-plate strong {font-size:24px}
+  .studio .course-edition .case-launch .case-kicker {padding:0;margin-bottom:7px;border:0;font-size:13px}
+  .studio .course-edition .case-launch h1 {font-size:clamp(34px,8vw,45px);text-wrap:initial}
+  .studio .course-edition .case-launch blockquote {margin:10px 0 2px;font-size:19px}
+  .studio .course-edition .lesson-brief {margin-bottom:6px}
+  .studio .course-edition .arrival-vitals {margin:0 0 6px}
+  .studio .course-edition .case-objectives ul {display:block}
+  .studio .course-edition .case-objectives li {padding:11px 0;border:0;border-top:var(--rule)}
+}

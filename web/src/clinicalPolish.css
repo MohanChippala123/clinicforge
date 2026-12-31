@@ -1,0 +1,235 @@
+/* Shared paper, ink and rules for the visit record and its debrief. */
+.studio :is(.clinical-terminal, .report-layout, .workstation) {
+  --record-paper: #fffefa;
+  --record-ink: #173a32;
+  --record-muted: #52675f;
+  --record-rule: #d5ded6;
+  --record-wash: #edf3ee;
+  --gutter: clamp(16px, 3vw, 30px);
+  color: var(--record-ink);
+  font-variant-numeric: tabular-nums;
+}
+.studio .clinical-terminal {
+  background: var(--record-paper);
+  border: 0;
+  border-radius: 9px;
+  box-shadow: 0 18px 60px #061e1938;
+}
+.studio .clinical-terminal-bar {
+  background: #153c34;
+  font: 550 15px/1.3 var(--reading);
+  padding-inline: var(--gutter);
+}
+.studio .clinical-terminal-bar button {
+  color: #fffefa;
+  background: transparent;
+  border: 1px solid #ffffff52;
+  border-radius: 5px;
+  min-height: 36px;
+  padding-inline: 13px;
+  font-weight: 550;
+}
+.studio .clinical-terminal-bar button:first-child {
+  background: var(--record-paper);
+  color: var(--record-ink);
+}
+.studio .clinical-terminal-bar button:hover {background:#cfebdc;color:#12382e}
+.studio .clinical-terminal > .visit-coach {
+  background: var(--record-wash);
+  border-color: var(--record-rule);
+  padding-inline: var(--gutter);
+  text-wrap: pretty;
+}
+.studio .clinical-terminal .visit-coach details[open] summary {background:var(--record-wash)}
+.studio .clinical-terminal .simulation-workstation > .panel {
+  width: 100%;
+  max-width: 760px;
+  min-width: 0;
+  margin: 0 auto;
+  background: transparent;
+  padding: 0;
+  border: 0;
+}
+.studio .clinical-terminal .simulation-workstation .panel-heading {
+  padding: 16px var(--gutter) 10px;
+  border: 0;
+}
+.studio .clinical-terminal .panel-heading h2,
+.studio .report-main .section-heading h2 {
+  font: 500 clamp(1.4rem, 2.5vw, 1.8rem)/1.16 var(--display);
+  letter-spacing: -.025em;
+  color: var(--record-ink);
+}
+.studio .clinical-terminal .simulation-workstation .workspace-content {
+  padding: 6px var(--gutter) max(26px,env(safe-area-inset-bottom));
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.studio .clinical-terminal .workspace-note {margin:0 0 6px;color:var(--record-muted)}
+.studio :is(.clinical-terminal,.report-layout) :is(button,summary,textarea,select,input):focus-visible {
+  outline: 2px solid #398671;
+  outline-offset: 2px;
+}
+.studio .clinical-terminal .clinical-terminal-bar button:focus-visible {outline-color:#fffefa}
+
+/* Conversation is a transcript. Only the learner's own turns are inset. */
+.studio .workstation .timeline-filters {
+  gap: 14px;
+  padding: 0 var(--gutter);
+  border-color: var(--record-rule);
+}
+.studio .workstation .timeline-filters button {
+  padding: 8px 0;
+  color: var(--record-muted);
+  border-radius: 0;
+  background: none;
+}
+.studio .workstation .timeline-filters button[aria-pressed=true] {
+  color: var(--teal);
+  box-shadow: inset 0 -2px currentColor;
+  font-weight: 650;
+}
+.studio .clinical-terminal .tool-interview .timeline {padding:6px var(--gutter) 14px}
+.studio .workstation .timeline-event {
+  padding: 13px 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.studio .workstation .timeline-event + .timeline-event {border-top:1px solid var(--record-rule)}
+.studio .workstation .timeline-event.learner {
+  margin-inline-start: 8%;
+  padding: 12px 16px;
+  background: var(--record-wash);
+  border: 0;
+  border-radius: 7px 7px 0 7px;
+}
+.studio .workstation .timeline-event.learner + .timeline-event {border:0}
+.studio .workstation .timeline-event.highlighted {background:#fff3d2;outline:2px solid #bd8c3d}
+.studio .workstation .event-meta {margin-bottom:4px;color:var(--teal);letter-spacing:.01em}
+.studio .workstation .event-meta time {color:var(--record-muted);white-space:nowrap}
+.studio .workstation .timeline-event p {color:var(--record-ink);line-height:1.5;font-size:.97rem!important}
+.studio .workstation .timeline-event.system p {color:var(--record-muted);font-size:.9rem!important}
+.studio .clinical-terminal .chat-composer {padding-inline:var(--gutter);border-color:var(--record-rule)}
+.studio .clinical-terminal .chat-composer > label {margin-bottom:4px}
+.studio .clinical-terminal .chat-composer > .question-starters {justify-content:flex-start;gap:6px}
+.studio .clinical-terminal .question-starters button {
+  color: #164e40;
+  border-color: #c0d2c9;
+  background: #f5f8f4;
+  padding: 6px 11px;
+}
+.studio .clinical-terminal :is(.question-starters,.case-decision,.return-work) button.secondary:enabled:hover,
+.studio .clinical-terminal .question-starters button:enabled:hover {background:#deeee5;color:#133d33}
+.studio .clinical-terminal .chat-composer > div > span {color:var(--record-muted)}
+.studio .clinical-terminal :is(.chat-composer,.workspace-content) :is(textarea,select) {
+  min-width: 0;
+  border: 1px solid #afc2b8;
+  border-radius: 5px;
+  background-color: white;
+  color: var(--record-ink);
+  line-height: 1.4;
+  font-family: var(--reading);
+}
+.studio .clinical-terminal textarea::placeholder {color:#64776e}
+
+/* Keep the action, predicted outcome and finding on one ruled row. */
+.studio .clinical-terminal .workspace-content .order-card {
+  margin: 0;
+  padding: 18px 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--record-rule);
+  border-radius: 0;
+  box-shadow: none;
+}
+.studio .clinical-terminal .workspace-note + .order-card {margin-top:16px}
+.studio .clinical-terminal .order-card h3 {
+  font: 650 1.04rem/1.3 var(--reading)!important;
+  letter-spacing: -.012em;
+  color: var(--record-ink);
+  margin: 0 0 5px;
+}
+.studio .clinical-terminal .order-card p {line-height:1.52;color:var(--record-ink)}
+.studio .clinical-terminal .workspace-content :is(.pretest,.case-decision,.test-comparison,.assessment-evidence,.result-meaning) {
+  border: 0;
+  border-left: 3px solid #699681;
+  border-radius: 0;
+  background: var(--record-wash);
+  color: var(--record-ink);
+  padding: 12px 16px;
+}
+.studio .clinical-terminal .pretest blockquote {margin:0;font:500 1.14rem/1.35 var(--display)}
+.studio .clinical-terminal .forecast {min-width:0;grid-template-columns:minmax(0,1fr)}
+.studio .clinical-terminal .forecast small {color:var(--record-muted)}
+.studio .clinical-terminal .assessment-form fieldset {min-width:0}
+.studio .clinical-terminal .assessment-form legend {color:var(--record-ink);letter-spacing:.01em}
+.studio .clinical-terminal .assessment-form .checkbox-label {
+  padding: 10px 0;
+  border-top: 1px solid var(--record-rule);
+  color: var(--record-ink);
+  margin: 0;
+  gap: 11px;
+}
+.studio .clinical-terminal .checkbox-label input {width:18px;height:18px;margin-top:2px}
+.studio .clinical-terminal .assessment-form .checkbox-label:has(input:checked) {color:#0c5844;font-weight:600}
+.studio .clinical-terminal :is(.case-decision,.order-card,.assessment-form) button {white-space:normal;height:auto;line-height:1.45}
+@media (min-width: 700px) {
+  .studio .clinical-terminal .forecast {grid-template-columns:minmax(0,1fr) auto;align-items:end;column-gap:12px}
+  .studio .clinical-terminal .forecast small {grid-column:1/-1;grid-row:2}
+  .studio .clinical-terminal .forecast button {min-height:42px;grid-column:2;grid-row:1;margin:0}
+}
+
+/* Debrief reads as a single annotated record with a score in the margin. */
+.studio .report-layout :is(.report-main,.report-sidebar,.criteria-list,.criterion-header>div) {min-width:0}
+.studio .report-layout .report-main {overflow-wrap:anywhere}
+.studio .report-layout .report-notice {
+  padding: 14px 0;
+  border: solid var(--record-rule);
+  border-width: 1px 0;
+  background: transparent;
+  margin-block: 20px;
+}
+.studio .report-layout .report-notice p {margin:4px 0 0;line-height:1.5}
+.studio .report-layout .criteria-list {gap:0}
+.studio .report-layout .criterion {
+  padding: 20px 0;
+  margin: 0;
+  max-width: none;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--record-rule);
+  border-radius: 0;
+}
+.studio .report-layout .criterion-header {align-items:flex-start;gap:12px;flex-wrap:wrap}
+.studio .report-layout .criterion-header .eyebrow {letter-spacing:.08em;margin-bottom:5px;color:var(--record-muted)}
+.studio .report-layout .criterion h3 {font:600 1.06rem/1.38 var(--reading);color:var(--record-ink)}
+.studio .report-layout .criterion p {margin:8px 0 0;color:var(--record-muted);line-height:1.55}
+.studio .report-layout .verdict {color:#414e47;background:#e6ebe5;border-radius:4px}
+.studio .report-layout .verdict-met {color:#11533d;background:#dfeee5}
+.studio .report-layout :is(.verdict-missed,.verdict-partial) {color:#774b15;background:#f5e8d0}
+.studio .report-layout .summary-card {background:var(--record-wash);padding:22px;color:var(--record-ink)}
+.studio .report-layout .summary-card :is(.score,.case-score) {font-family:var(--display);color:#134a3b;font-weight:500;letter-spacing:-.035em}
+.studio .report-layout .summary-card .case-score {font-size:3rem}
+.studio .report-layout .summary-card .score {font-size:1.9rem}
+.studio .report-layout .summary-card :is(p,small,.coverage) {color:#415a4f}
+.studio .report-layout .next-steps {padding:18px 0;border:0;border-top:1px solid var(--record-rule);background:none}
+.studio .report-layout .next-steps p {color:var(--record-ink)}
+.studio .report-layout .next-steps p span {color:#1a5142;background:#e1ede5}
+@media(max-width:760px) {
+  .studio .clinical-terminal {--gutter:14px}
+  .studio .clinical-terminal .clinical-terminal-bar {padding-inline:max(9px,env(safe-area-inset-left)) max(9px,env(safe-area-inset-right))}
+  .studio .clinical-terminal-bar button {padding-inline:8px;min-height:44px}
+  .studio .clinical-terminal .simulation-workstation .panel-heading {padding-block:10px 6px}
+  .studio .clinical-terminal .tool-interview .timeline {padding-block:4px 8px}
+  .studio .workstation .timeline-event {padding-block:10px}
+  .studio .workstation .timeline-event.learner {margin-left:4%;padding:10px 12px}
+  .studio .clinical-terminal .chat-composer>div {margin-top:6px}
+  .studio .clinical-terminal .workspace-content :is(.pretest,.case-decision,.test-comparison) {padding:10px 12px}
+  .studio .clinical-terminal .order-card .secondary {width:100%}
+  .studio .report-layout .criterion {padding:15px 0}
+}
+.studio .report-layout .summary-card :is(.score span,.coverage strong){color:#34564a}
+.studio .report-layout .summary-card .coverage-bar {background:#ccdbd2}
+.studio .report-layout .summary-card .coverage-bar span {background:#276b57}

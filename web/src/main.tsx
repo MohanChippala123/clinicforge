@@ -9,6 +9,10 @@ import './style.css';
 import './studio.css';
 import './interactionMotion.css';
 import './casebook.css';
+import './shell.css';
+import './coursePolish.css';
+import './clinicalPolish.css';
+import './hudPolish.css';
 import { CaseLoader, CasePortrait, CompletionBurst, NoticeToast, ParticipantAvatars, StateLabel, SuccessCheck } from './interactionMotion';
 const WalkableClinic = lazy(() => import('./WalkableClinic'));
 import { clinicRooms, type RoomId } from './roomCatalog';
@@ -462,7 +466,10 @@ function App() {
   return <div data-case={brief?.id} className={`app-shell clinic-redesign studio${view === 'encounter' && !complete ? ' is-live' : ''}`}>
     <a className="skip-to-content" href="#main-content">Skip to main content</a>
     <header className="rail">
-      <a className="brand" href="#library" onClick={e => { e.preventDefault(); showCourse(); }}><span className="brand-mark" aria-hidden="true"><i/><i/><i/></span><span>PreClinic</span></a>
+      <a className="brand" href="#library" onClick={e => { e.preventDefault(); showCourse(); }}><svg className="clinic-symbol" viewBox="0 0 34 34" aria-hidden="true">
+        <path fill="currentColor" d="M1 6Q9 5 16 10V31Q9 26 1 27ZM33 6Q25 5 18 10V31Q25 26 33 27Z"/>
+        <path stroke="var(--sheet)" strokeWidth="3.5" d="M17 11V24M10.5 17.5H23.5"/>
+      </svg><span>PreClinic</span></a>
       <nav aria-label="Main navigation">
         <button aria-current={view === 'library' ? 'page' : undefined} className="nav-item" onClick={showCourse}>Course</button>
         <button aria-current={view === 'history' ? 'page' : undefined} className="nav-item" onClick={() => { setView('history'); void perform(async () => { await history(); }); }}>My attempts</button>
@@ -490,17 +497,20 @@ function App() {
                 <button className="quiet" type="button" disabled={busy} onClick={() => {setRegistering(!registering);setPassword('');setError('');}}>{registering ? 'Back to log in' : 'Create an account'}</button></div>
             </form>}
           </section> : view === 'library' ? <>
+          <div className="course-edition">
           <div className="course-bar">
-            <ShiftDesk/>
             <div><h2>{course?'Clinical reasoning':'Free practice'}</h2>
               {course && <span>{unlocked===records.length?'Course complete':unlocked+' of '+records.length+' lessons complete'}</span>}</div>
+            <ShiftDesk/>
             <button className="secondary" disabled={busy} onClick={()=>{if(course){selectCase(lesson.id);setLevel('practice');setCourse(false)}else showCourse()}}>{course?'Free practice':'Back to course'}</button>
           </div>
+          <div className="course-spread">
+          <div className="course-index">
+          <h3>{course?'Lessons':'Patients'}</h3>
           {course?<ol className="course-path" aria-label="Course lessons">
             {records.map((r,i)=><li key={r.id}><button disabled={busy||i>unlocked} aria-current={i===lessonIndex?'step':undefined} onClick={()=>selectCase(r.id)}>
-              <span className="lesson-number">{i<unlocked?'✓':i+1}</span>
-              <span><small>{r.level} · {i>unlocked?'Locked':i<unlocked?'Completed':r.best!==null?'Best '+r.best+'%':'Up next'}</small>
-                <strong>{r.skill}</strong></span>
+              <span className="lesson-number">{i<unlocked?'✓':String(i+1).padStart(2,'0')}</span>
+              <span><strong>{r.skill}</strong><small>{r.level} · {i>unlocked?'Locked':i<unlocked?'Completed':r.best!==null?'Best '+r.best+'%':'Up next'}</small></span>
             </button></li>)}
           </ol>:<div className="case-roster" role="group" aria-label="Choose a patient">
             {briefs.map(item => <button key={item.id} disabled={busy} aria-pressed={brief?.id===item.id} onClick={() => selectCase(item.id)}>
@@ -508,6 +518,7 @@ function App() {
               <small>{attempts.some(a=>a.caseId===item.id && a.status==='active') ? 'In progress' : attempts.some(a=>a.caseId===item.id) ? 'Completed' : item.estimatedMinutes+' min'}</small>
             </button>)}
           </div>}
+          </div>
           {brief ? <article key={brief.id} className="case-launch motion-reveal">
             <figure className="patient-plate">
               <CasePortrait/>
@@ -535,19 +546,21 @@ function App() {
                 <button className="primary" disabled={busy} onClick={() => void (course && resume?reopen(resume.id):start())}><StateLabel text={busy ? 'Starting…' : course ? (resume?'Resume lesson':lessonIndex<unlocked?'Replay lesson':'Start lesson'):'Start simulation'} waiting={busy}/><span className="launch-arrow" aria-hidden="true">→</span></button>
                 <button className="motion-favorite" type="button" aria-label="Save case" title="Save case" aria-pressed={favoriteCase === brief.id}
                   onClick={() => toggleFavorite(brief.id)}>
-                  <span className="motion-heart" key={String(favoriteCase === brief.id)} aria-hidden="true">{favoriteCase === brief.id ? '♥' : '♡'}</span>
+                  <svg width="20" height="22" aria-hidden="true" viewBox="0 0 20 22" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" fill={favoriteCase===brief.id?'currentColor':'none'}><path d="M4 3h12v16l-6-4-6 4z"/></svg>
                 </button>
                 {resume && <button className="secondary" disabled={busy} onClick={()=>void (course?start():reopen(resume.id))}>{course?'Start over':'Resume last attempt'}</button>}
               </div>
 
             </div>
           </article> : <section className="empty"><h1 ref={mainHeading} tabIndex={-1}>Case library</h1><p>No case is available right now.</p></section>}
-          {brief && <section id="learning-objectives" className="case-objectives motion-stack" aria-label="Learning objectives">
+          </div>
+          {brief && <section id="learning-objectives" className="case-objectives" aria-label="Learning objectives">
             <div className="case-objectives-heading"><h2>What you’ll practice</h2><p>Draft case · Pending clinical review</p></div>
             <ul>{brief.learningObjectives.map(goal => <li key={goal}>{goal}</li>)}</ul>
           </section>}
+          </div>
 
-        </> : view === 'history' ? <><div className="page-heading"><p className="eyebrow">YOUR PRACTICE RECORD</p><h1 ref={mainHeading} tabIndex={-1}>My attempts</h1><p>{username ? 'Saved to your account.' : 'Guest attempts are saved in this browser session.'}</p></div><div className="attempt-list">{attempts.length ? attempts.map(attempt => <article className="attempt-card" key={attempt.id}><div><span className="eyebrow">{attempt.mode} · Text · Version {attempt.caseVersion}</span><h2>{cases.find(c => c.id === attempt.caseId)?.title ?? attempt.caseId}</h2><p>{dateTime(attempt.createdAt)} · {attempt.events.length} recorded events</p></div><span className={attempt.status === 'completed' ? 'teal-tag' : 'draft-tag'}>{attempt.status}</span><div className="attempt-buttons"><button className="secondary" disabled={busy} onClick={() => void reopen(attempt.id)}>{attempt.status === 'completed' ? 'View debrief' : 'Resume'}</button><button className="quiet danger" disabled={busy} onClick={() => { if (window.confirm('Delete this synthetic attempt and its event history? This cannot be undone.')) void perform(async () => { await request(`/encounters/${attempt.id}`, 'DELETE'); if (encounter?.id === attempt.id) setEncounter(null); await history(); }); }}>Delete</button></div></article>) : <div className="empty"><h2>Your practice record starts here.</h2><p>Complete or begin an encounter to see it saved here.</p><button className="primary" onClick={() => setView('library')}>Explore the case</button></div>}</div></> : encounter && brief ? <>
+        </> : view === 'history' ? <><div className="page-heading"><p className="eyebrow">Practice record</p><h1 ref={mainHeading} tabIndex={-1}>My attempts</h1><p>{username ? 'Saved to your account.' : 'Guest attempts are saved in this browser session.'}</p></div><div className="attempt-list">{attempts.length ? attempts.map(attempt => <article className="attempt-card" key={attempt.id}><div><span className="eyebrow">{attempt.mode==='practice'?'Guided':attempt.mode==='challenge'?'Challenge':'Independent'} · {String(briefs.find(b=>b.id===attempt.caseId)?.opening.name ?? 'Patient visit')}</span><h2>{cases.find(c => c.id === attempt.caseId)?.title ?? attempt.caseId}</h2><p>{dateTime(attempt.createdAt)}{attempt.evaluation?.score!=null?' · '+attempt.evaluation.score+'%':''}</p></div><span className={attempt.status === 'completed' ? 'teal-tag' : 'draft-tag'}>{attempt.status}</span><div className="attempt-buttons"><button className="secondary" disabled={busy} onClick={() => void reopen(attempt.id)}>{attempt.status === 'completed' ? 'View debrief' : 'Resume'}</button><button className="quiet danger" disabled={busy} onClick={() => { if (window.confirm('Delete this synthetic attempt and its event history? This cannot be undone.')) void perform(async () => { await request(`/encounters/${attempt.id}`, 'DELETE'); if (encounter?.id === attempt.id) setEncounter(null); await history(); }); }}>Delete</button></div></article>) : <div className="empty"><h2>Your practice record starts here.</h2><p>Complete or begin an encounter to see it saved here.</p><button className="primary" onClick={() => setView('library')}>Explore the case</button></div>}</div></> : encounter && brief ? <>
           <div className="encounter-heading"><div><p className="eyebrow">{complete ? 'Completed practice' : brief.setting}</p><h1 ref={mainHeading} tabIndex={-1}>{complete && showReport ? 'Encounter debrief' : brief.title}
             {complete && showReport && celebratedAttempt === encounter.id && <CompletionBurst key={encounter.id} onDone={() => setCelebratedAttempt(undefined)}/>}
           </h1><p>{String(brief.opening.name)} · Age {String(brief.opening.age)} <span className="dot-separator">·</span> Draft case</p></div><div className="heading-buttons">{complete && <button className="primary" onClick={showCourse}>{unlocked===records.length?'Course complete':records[unlocked].id===brief.id?'Review lesson':'Continue course'}</button>}{complete && <button className="secondary" onClick={() => {

@@ -1,0 +1,133 @@
+/* Shared instrument finishes for both clinic visits. Keep motion off the scene itself. */
+.studio .walk-clinic {
+  --hud-ink:#112f29;
+  --hud-surface:rgba(12,39,34,.95);
+  --hud-paper:#fbfcf8;
+  --hud-rule:#d4ded7;
+  --hud-marker:#a1e2c2;
+}
+.studio .walk-clinic .walk-header .room-title h2 {
+  letter-spacing:normal;font-family:inherit;font-weight:620;overflow-wrap:anywhere;
+}
+.studio .walk-clinic .walk-header .room-title h2 svg {flex:none}
+.studio .walk-clinic .walk-header-actions,
+.studio .walk-clinic .walk-prompt,
+.studio .walk-clinic .clinic-floorplan,
+.studio .walk-clinic .walk-header-actions>.walk-fullscreen,
+.studio .walk-clinic .walk-controls button {border-radius:6px}
+.studio .walk-clinic .walk-prompt {
+  background:var(--hud-surface);border-color:#ffffff30;font-weight:500;
+  text-align:left;line-height:1.4;pointer-events:none;
+}
+.studio .walk-clinic .walk-prompt .route-arrow {background:transparent;color:var(--hud-marker);width:22px;height:22px}
+.studio .walk-clinic .walk-controls button.primary:enabled {
+  background:#ecfff4;color:var(--hud-ink);font-weight:650;border:1px solid #194b3d45;
+  border-radius:6px;
+}
+.studio .walk-clinic .walk-controls button.primary:active {background:var(--hud-marker)}
+.studio .walk-clinic :is(.walk-header-actions,.clinic-guide,.case-notes,.walk-controls) :is(button,summary):focus-visible {
+  outline:3px solid #f9c26b;outline-offset:-3px;
+}
+@media (min-height:521px),(pointer:fine){
+  .studio .walk-clinic[data-windowed] .walk-header-actions {
+    background:var(--hud-surface);border-radius:6px;box-shadow:0 1px 3px #071f1930;
+  }
+  .studio .walk-clinic[data-windowed] .walk-header-actions>.walk-fullscreen,
+  .studio .walk-clinic[data-windowed] .clinic-guide summary {border-radius:4px}
+  .studio .walk-clinic[data-windowed] .walk-header-actions>.walk-fullscreen svg {width:19px;height:19px}
+  .studio .walk-clinic[data-windowed] .room-title h2 {
+    font-size:clamp(15px,1.3vw,19px);line-height:1.2;text-shadow:0 1px 4px #061713,0 0 12px #0617137a;
+  }
+}
+.studio .walk-clinic[data-windowed] .walk-prompt {padding:10px 14px;border-radius:6px;gap:8px}
+.studio .walk-clinic[data-windowed] .window-guide-body {
+  z-index:9;isolation:isolate;max-width:510px;border-radius:7px;
+  background:var(--hud-surface);color:#f6faf6;border:1px solid #ffffff30;
+  padding:14px 18px 6px;scrollbar-color:#77968b transparent;
+}
+.studio .walk-clinic[data-windowed] .window-guide-body .floor-tutorial {font-size:14px;color:#d6e4dd}
+.studio .walk-clinic[data-windowed] .window-guide-body .floor-tutorial kbd {
+  font:600 12px/1.2 monospace;padding:1px 4px;border:1px solid #91aca3;border-radius:3px;
+}
+.studio .walk-clinic[data-windowed] .window-guide-body .guide-directory {
+  list-style:none;padding:0;margin:14px 0 0;display:block;
+}
+.studio .walk-clinic[data-windowed] .window-guide-body .guide-directory li {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;
+  padding:13px 0;margin:0;border:none;border-radius:0;border-top:1px solid #ffffff38;background:none;
+}
+.studio .walk-clinic[data-windowed] .guide-directory li strong {font-size:15px;font-weight:650;color:#fcfffa}
+.studio .walk-clinic[data-windowed] .guide-directory li[aria-current] strong {color:var(--hud-marker)}
+.studio .walk-clinic[data-windowed] .guide-directory li p {grid-column:1;margin:0;font-size:14px;color:#d6e4dd}
+.studio .walk-clinic[data-windowed] .guide-directory li .room-jump {
+  grid-column:2;grid-row:1/3;align-self:center;white-space:nowrap;font-size:13px;
+  border-radius:5px;background:transparent;color:white;border-color:#749287;padding:0 10px;
+}
+.studio .walk-clinic[data-windowed] .guide-directory li .room-jump:enabled:is(:hover,:focus-visible),
+.studio .walk-clinic[data-windowed] .guide-directory li[aria-current] .room-jump:enabled {background:var(--hud-marker);color:var(--hud-ink)}
+.studio .walk-clinic[data-windowed] .guide-directory li .room-jump:disabled {opacity:.6;cursor:wait}
+.studio .walk-clinic[data-windowed]:has(.clinic-guide[open]) .simulation-stage .case-notes {visibility:hidden}
+.studio .walk-clinic .case-notes .notes-tab {
+  color:#f8fbf7;background:var(--hud-surface);border:1px solid #ffffff35;border-right:0;
+  min-width:44px;min-height:54px;border-radius:6px 0 0 6px;font-family:inherit;font-weight:550;
+}
+.studio .walk-clinic .case-notes .notes-tab:is(:hover,[aria-expanded=true]){background:#215549}
+.studio .walk-clinic .case-notes .notes-sheet {
+  border-radius:7px 0 0 7px;background:var(--hud-paper);padding:4px 14px 11px;
+  font-family:inherit;box-shadow:0 4px 18px #0d292539;
+}
+.studio .walk-clinic .notes-sheet button {min-height:44px;min-width:44px;margin-right:-9px}
+.studio .walk-clinic .notes-sheet textarea {font-family:inherit;line-height:1.5;padding:10px 3px;display:block;margin-bottom:6px}
+.studio .walk-clinic .notes-sheet small {font-family:inherit;font-size:12px;line-height:1.3;font-weight:500;color:#4a625a}
+.studio .walk-clinic .walk-header dialog.sim-settings {
+  pointer-events:auto;width:min(468px,calc(100vw - 24px));background:var(--hud-paper);
+  border:0;border-radius:8px;text-shadow:none;letter-spacing:normal;
+}
+.studio .walk-clinic .sim-settings .sim-heading {background:var(--hud-ink);padding:9px 22px}
+.studio .walk-clinic .sim-settings .sim-heading h2 {margin:0;font:600 18px/1.3 system-ui,sans-serif;letter-spacing:0}
+.studio .walk-clinic .sim-settings .sim-body {padding:18px 22px;scrollbar-color:#95a99e transparent}
+.studio .walk-clinic .sim-settings .sim-body fieldset+fieldset {padding-top:18px;margin-top:16px;border-color:var(--hud-rule)}
+.studio .walk-clinic .sim-settings legend {font-size:16px;font-weight:650;margin-bottom:10px;color:var(--hud-ink)}
+.studio .walk-clinic .sim-settings .sim-modes {gap:3px;background:#e4ece7;border-radius:6px}
+.studio .walk-clinic .sim-settings .sim-modes button {border-radius:4px}
+.studio .walk-clinic .sim-settings .sim-modes button[aria-pressed=true],
+.studio .walk-clinic .sim-settings .sim-footer button:last-child {background:#145747;color:white}
+.studio .walk-clinic .sim-settings .sim-body p {font-size:13px;line-height:1.45;margin:4px 0 9px;color:#486158}
+.studio .walk-clinic .sim-settings .sim-modes+p {margin:10px 0}
+.studio .walk-clinic .sim-settings .sim-option {gap:10px;line-height:1.35;font-weight:500;letter-spacing:normal}
+.studio .walk-clinic .sim-settings .sim-option:has(:disabled) {color:#536a61;cursor:default}
+.studio .walk-clinic .sim-settings .sim-option input:disabled {cursor:default;opacity:.52}
+.studio .walk-clinic .sim-settings .sim-footer {background:#f2f6f2;border-color:var(--hud-rule);padding:10px 16px}
+.studio .walk-clinic .sim-settings .sim-footer button {border-radius:5px}
+@media (max-width:440px){
+  .studio .walk-clinic .sim-settings :is(.sim-body,.sim-heading,.sim-footer){padding-inline:14px}
+  .studio .walk-clinic .sim-settings select{font-size:16px;max-width:60%}
+  .studio .walk-clinic[data-windowed] .window-guide-body {padding:12px}
+  .studio .walk-clinic[data-windowed] .window-guide-body .guide-directory li {display:block}
+  .studio .walk-clinic[data-windowed] .window-guide-body .guide-directory .room-jump {margin-top:8px}
+  .studio .walk-clinic[data-windowed][data-stick=true] .walk-prompt {padding:8px;gap:6px;font-size:13px}
+}
+@media (prefers-reduced-motion:no-preference){
+  .studio .walk-clinic .notes-sheet,.studio .walk-clinic .window-guide-body{animation:hud-sheet-in .16s ease-out}
+  @keyframes hud-sheet-in{from{opacity:0;transform:translateX(6px)}}
+}
+.studio .walk-clinic[data-windowed] .window-guide-body{background:#102f29}
+@media(max-width:760px),(pointer:coarse) and (max-width:1024px){
+  .studio .walk-clinic .terminal-view>.case-notes {
+    top:calc(5px + env(safe-area-inset-top));left:max(9px,env(safe-area-inset-left));right:auto;transform:none;
+  }
+  .studio .walk-clinic .terminal-view>.case-notes .notes-tab {
+    flex-direction:row;gap:6px;border:1px solid #ffffff55;border-radius:4px;
+    height:44px;min-height:44px;padding:0 10px;font-size:14px;
+  }
+  .studio .walk-clinic .terminal-view>.case-notes .notes-sheet {
+    position:absolute;top:calc(100% + 5px);left:0;border-radius:5px;width:min(310px,calc(100vw - 28px));
+    max-height:calc(var(--visible-height,100dvh) - 70px);overflow:auto;
+  }
+  .studio .walk-clinic .clinical-terminal-bar>span{display:none}
+  .studio .walk-clinic .clinical-terminal-bar{justify-content:flex-end}
+  .studio .walk-clinic>.motion-toast-host{top:38%;bottom:auto}
+}
+@media(max-width:350px){
+ .studio .walk-clinic .terminal-view>.case-notes .notes-tab{font-size:0;gap:0;padding:0}
+}
